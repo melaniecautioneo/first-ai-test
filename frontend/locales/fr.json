@@ -176,7 +176,8 @@
     "name": "Nom",
     "manage": "Gérer l'équipe",
     "deleteConfirm": "Retirer « {{name}} » de l'équipe ? Ses tâches deviendront non assignées.",
-    "filter": "Personne"
+    "filter": "Personne",
+    "filterBy": "Voir ce qui revient à {{name}}"
   },
   "kanban": {
     "title": "Kanban",

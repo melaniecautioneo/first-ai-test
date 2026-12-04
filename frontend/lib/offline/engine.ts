@@ -22,6 +22,7 @@ export interface QueryInput {
   priorities: Priority[]
   tagIds: number[]
   assigneeIds: number[]
+  unassignedOnly: boolean
   overdueOnly: boolean
   sort: TaskSort
 }
@@ -97,6 +98,7 @@ export function queryTasks(state: LocalState, q: QueryInput): Task[] {
     if (q.statuses.length && !q.statuses.includes(t.status)) return false
     if (q.priorities.length && !q.priorities.includes(t.priority)) return false
     if (q.tagIds.length && !q.tagIds.some((id) => t.tagIds.includes(id))) return false
+    if (q.unassignedOnly && t.assigneeId !== null) return false
     if (q.assigneeIds.length && (t.assigneeId === null || !q.assigneeIds.includes(t.assigneeId)))
       return false
     if (search) {

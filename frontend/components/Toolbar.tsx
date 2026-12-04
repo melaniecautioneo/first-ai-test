@@ -51,7 +51,7 @@ export function Toolbar({
       <div className="flex flex-wrap items-center gap-2">
         {/* Mobile : la recherche prend toute la 1re ligne, le reste tient
             sur la 2e. Desktop : tout sur une seule ligne. */}
-        <label className="input input-sm w-full items-center gap-2 sm:w-auto sm:max-w-xs sm:flex-1">
+        <label className="input input-sm w-full items-center gap-2 sm:w-auto sm:max-w-xs sm:min-w-44 sm:flex-1">
           <span aria-hidden className="opacity-60">
             🔍
           </span>
@@ -78,6 +78,43 @@ export function Toolbar({
               </option>
             ))}
           </select>
+        )}
+
+        {/* Le filtre par personne reste SOUS LES YEUX : c'est la question la
+            plus fréquente (« qu'est-ce qu'il reste à Cyril ? »), elle ne doit
+            pas se cacher derrière un menu. */}
+        {people.length > 0 && (
+          <div className="flex shrink-0 items-center gap-1" role="group" aria-label={t('people.filter')}>
+            {people.map((p) => {
+              const on = filters.assigneeIds.includes(p.id)
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  title={t('people.filterBy', { name: p.name })}
+                  aria-pressed={on}
+                  className={`rounded-full p-0.5 transition ${
+                    on
+                      ? 'ring-2 ring-primary ring-offset-1 ring-offset-base-200'
+                      : 'opacity-45 hover:opacity-100'
+                  }`}
+                  onClick={() => setFilters({ assigneeIds: toggle(filters.assigneeIds, p.id) })}
+                >
+                  <PersonAvatar person={p} size="xs" />
+                </button>
+              )
+            })}
+            {filters.assigneeIds.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs px-1"
+                title={t('filter.clear')}
+                onClick={() => setFilters({ assigneeIds: [] })}
+              >
+                ✕
+              </button>
+            )}
+          </div>
         )}
 
         <button
@@ -121,27 +158,6 @@ export function Toolbar({
 
       {showFilters && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-box bg-base-100 p-3 text-xs shadow-sm">
-          {people.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="opacity-60">{t('people.filter')} :</span>
-              {people.map((p) => {
-                const on = filters.assigneeIds.includes(p.id)
-                return (
-                  <button
-                    key={p.id}
-                    title={p.name}
-                    className={`rounded-full p-0.5 transition ${
-                      on ? 'ring-2 ring-primary' : 'opacity-50 hover:opacity-100'
-                    }`}
-                    onClick={() => setFilters({ assigneeIds: toggle(filters.assigneeIds, p.id) })}
-                  >
-                    <PersonAvatar person={p} size="xs" />
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
           {/* Filtrer par statut masquerait des colonnes du kanban. */}
           {view === 'list' && (
             <div className="flex flex-wrap items-center gap-1">
@@ -193,6 +209,16 @@ export function Toolbar({
               })}
             </div>
           )}
+
+          <label className="label cursor-pointer gap-2">
+            <input
+              type="checkbox"
+              className="toggle toggle-xs"
+              checked={filters.unassignedOnly}
+              onChange={(e) => setFilters({ unassignedOnly: e.target.checked })}
+            />
+            {t('people.unassigned')}
+          </label>
 
           <label className="label cursor-pointer gap-2">
             <input

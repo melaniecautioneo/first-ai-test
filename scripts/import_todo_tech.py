@@ -141,7 +141,14 @@ def split_sections(pages: list[str]) -> dict[str, str]:
 def clean(text: str) -> str:
     """Retire ce qui n'a pas sa place dans un suivi de projet."""
     # Liens vers une fiche précise du back-office (identifiants techniques).
+    # Attention : le PDF coupe les URL en plein milieu, il faut donc aussi
+    # balayer les morceaux d'UUID restés orphelins.
     text = re.sub(r"https?://dash\.cautioneo\.com/admin/\S+", "[lien back-office]", text)
+    text = re.sub(
+        r"\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b|\b(?:[0-9a-f]{4}-){2,}[0-9a-f]{4,12}\b",
+        "",
+        text,
+    )
     # Listes brutes de numéros de contrat.
     text = re.sub(r"(?:\b\d{6}(?:/[A-Z]{2})?\b[\s,]*){2,}", "[liste de contrats] ", text)
     return re.sub(r"\s+", " ", text).strip()
@@ -252,13 +259,19 @@ def build(pdf_path: str, now: datetime) -> dict:
             # L'état d'avancement est écrit dans l'en-tête de la ligne, pas au
             # fond de la note : on ne devine le statut que sur le début.
             head = body[:200]
+            # La note ne répète pas le titre quand celui-ci reprend la ligne
+            # entière. Si le titre a été tronqué (« … »), on garde le texte
+            # complet : couper au milieu d'un mot rendrait la note illisible.
+            detail = body
+            if not title.endswith("…") and body.startswith(title):
+                detail = body[len(title):].strip(" -–:,")
             task = {
                 "id": task_id,
                 "projectId": project_id,
                 "parentId": None,
                 "assigneeId": by_name[who[0]] if who else None,
                 "title": title or body[:60],
-                "notes": body[:900] if len(body) > len(title) else None,
+                "notes": detail[:900] or None,
                 "status": guess(STATUS_RULES, head, "TODO"),
                 "priority": guess(PRIORITY_RULES, head, "MEDIUM"),
                 "dueAt": guess_due(head, now),

@@ -47,6 +47,8 @@ export interface Filters {
   priorities: Priority[]
   tagIds: number[]
   assigneeIds: number[]
+  /** `true` = ne montrer que les tâches sans personne en charge. */
+  unassignedOnly: boolean
   overdueOnly: boolean
   sort: TaskSort
 }
@@ -58,6 +60,7 @@ export const EMPTY_FILTERS: Filters = {
   priorities: [],
   tagIds: [],
   assigneeIds: [],
+  unassignedOnly: false,
   overdueOnly: false,
   sort: 'MANUAL'
 }
@@ -69,6 +72,7 @@ export function countActiveFilters(f: Filters): number {
     (f.priorities.length ? 1 : 0) +
     (f.tagIds.length ? 1 : 0) +
     (f.assigneeIds.length ? 1 : 0) +
+    (f.unassignedOnly ? 1 : 0) +
     (f.overdueOnly ? 1 : 0)
   )
 }
@@ -267,6 +271,7 @@ export function TodoProvider({
       filtersState.priorities,
       filtersState.tagIds,
       filtersState.assigneeIds,
+      filtersState.unassignedOnly,
       filtersState.overdueOnly,
       filtersState.sort
     ]
@@ -291,6 +296,7 @@ export function TodoProvider({
       filtersState.priorities,
       filtersState.tagIds,
       filtersState.assigneeIds,
+      filtersState.unassignedOnly,
       filtersState.overdueOnly
     ]
   )
