@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { API_URL } from '../../lib/api'
 import { LANGUAGES, setLanguage, type LanguageCode } from '../../lib/i18n'
+import { STORAGE_KEY } from '../../lib/offline/state'
 import { useTodos } from '../../lib/store'
 import { THEMES, useTheme, type Theme } from '../../components/Providers'
 import { PersonAvatar, TagChip } from '../../components/ui'
@@ -38,7 +39,10 @@ export default function Page() {
       const text = await file.text()
       const parsed = JSON.parse(text) as { tasks?: unknown[] }
       if (!parsed || !Array.isArray(parsed.tasks)) throw new Error('shape')
-      window.localStorage.setItem('todo.state.v2', text)
+      // Toujours passer par la constante : la clé change à chaque fois que la
+      // forme des données évolue, et un import écrit au mauvais endroit est
+      // silencieux — on croit avoir chargé ses tâches, il ne se passe rien.
+      window.localStorage.setItem(STORAGE_KEY, text)
       window.location.reload()
     } catch {
       setMessage(t('data.importError'))
@@ -47,7 +51,7 @@ export default function Page() {
 
   /** Télécharge une sauvegarde JSON des données du navigateur. */
   const exportJson = () => {
-    const raw = window.localStorage.getItem('todo.state.v2') ?? '{}'
+    const raw = window.localStorage.getItem(STORAGE_KEY) ?? '{}'
     const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url

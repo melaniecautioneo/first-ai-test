@@ -242,8 +242,10 @@ def build(pdf_path: str, now: datetime) -> dict:
     sections = split_sections(pages)
     emoji = {project: emo for _, project, emo in SECTIONS}
 
+    # Doit suivre STATE_VERSION / STORAGE_KEY côté frontend
+    # (frontend/lib/offline/state.ts).
     state: dict = {
-        "version": 2,
+        "version": 3,
         "projects": [],
         "tags": [],
         "people": [],
@@ -324,6 +326,7 @@ def build(pdf_path: str, now: datetime) -> dict:
                 "assigneeId": by_name[who[0]] if who else None,
                 "title": title or body[:60],
                 "notes": detail[:900] or None,
+                "attachments": [],
                 "status": status,
                 "priority": priority,
                 "dueAt": due,
