@@ -10,7 +10,9 @@
     "overdue": "En retard",
     "projects": "Projets",
     "settings": "Réglages",
-    "inbox": "Sans projet"
+    "inbox": "Sans projet",
+    "collapse": "Réduire le menu",
+    "expand": "Déplier le menu"
   },
   "stats": {
     "total": "Total",

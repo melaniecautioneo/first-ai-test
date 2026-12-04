@@ -7,6 +7,7 @@
  */
 import { useEffect, useState } from 'react'
 import type { Task } from '../lib/api'
+import { useLayout } from '../lib/layout'
 import { useTodos } from '../lib/store'
 import { KanbanBoard } from './KanbanBoard'
 import { TaskDialog } from './TaskDialog'
@@ -18,6 +19,7 @@ const VIEW_KEY = 'todo.view'
 
 export function Workspace({ projectId }: { projectId: number | null }) {
   const { allTasks, loading } = useTodos()
+  const { setWide, setRailTemporarily } = useLayout()
   const [view, setView] = useState<View>('list')
   const [showFilters, setShowFilters] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -29,6 +31,18 @@ export function Workspace({ projectId }: { projectId: number | null }) {
     const saved = window.localStorage.getItem(VIEW_KEY)
     if (saved === 'board' || saved === 'list') setView(saved)
   }, [])
+
+  // Le kanban réclame toute la largeur : on élargit la page et on replie la
+  // barre latérale. En repassant à la liste, la préférence de l'utilisateur
+  // reprend la main.
+  useEffect(() => {
+    setWide(view === 'board')
+    setRailTemporarily(view === 'board')
+    return () => {
+      setWide(false)
+      setRailTemporarily(false)
+    }
+  }, [view, setWide, setRailTemporarily])
 
   const changeView = (v: View) => {
     setView(v)

@@ -10,7 +10,9 @@
     "overdue": "Overdue",
     "projects": "Projects",
     "settings": "Settings",
-    "inbox": "No project"
+    "inbox": "No project",
+    "collapse": "Collapse menu",
+    "expand": "Expand menu"
   },
   "stats": {
     "total": "Total",

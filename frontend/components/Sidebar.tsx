@@ -1,18 +1,22 @@
 /**
  * Barre latérale : navigation, projets, création de projet.
  *
- * Objectif de présentation : qu'on VOIE que les lignes sont cliquables, sans
- * avoir à les survoler au hasard.
- *   - chaque ligne est une zone arrondie qui réagit au survol (fond + léger
- *     décalage) et au clavier (anneau de focus) ;
+ * Deux formats :
+ *   - déplié (18 rem) : libellés, avancement des projets ;
+ *   - réduit (3.5 rem) : uniquement les icônes, avec une infobulle. C'est le
+ *     format du mode kanban, où chaque pixel de largeur compte.
+ *
+ * Objectif de présentation, dans les deux cas : qu'on VOIE que les lignes
+ * sont cliquables, sans avoir à les survoler au hasard.
+ *   - chaque ligne est une zone arrondie qui réagit au survol et au clavier ;
  *   - un chevron « › » apparaît au survol ;
- *   - la page courante est nettement marquée (fond plein, texte gras,
- *     barre d'accent à gauche) ;
+ *   - la page courante est nettement marquée (fond plein, barre d'accent) ;
  *   - un projet affiche son avancement, pas juste un pourcentage isolé.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePageContext } from 'vike-react/usePageContext'
+import { useLayout } from '../lib/layout'
 import { href, isCurrent, projectIdFromUrl } from '../lib/links'
 import { useTodos } from '../lib/store'
 
@@ -25,6 +29,11 @@ const ROW =
   'hover:bg-base-300 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none'
 
 const ROW_ACTIVE = 'bg-base-100 font-semibold shadow-sm'
+
+/** Même rôle, mais centré sur l'icône quand la barre est réduite. */
+const RAIL_ROW =
+  'group relative flex items-center justify-center rounded-lg p-2 transition-colors ' +
+  'hover:bg-base-300 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none'
 
 /** Petit chevron qui apparaît au survol : signale « ceci mène quelque part ». */
 function Chevron() {
@@ -41,6 +50,7 @@ function Chevron() {
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
   const { projects, createProject, busy } = useTodos()
+  const { rail, toggleRail } = useLayout()
   const pageContext = usePageContext()
   const current = pageContext.urlPathname
   // `isCurrent` ignore la query : sans cet id, TOUS les projets seraient
@@ -60,23 +70,108 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     setOpen(false)
   }
 
+  const links = [
+    { path: '/', icon: '🏠', label: t('nav.dashboard') },
+    { path: '/settings', icon: '⚙️', label: t('nav.settings') }
+  ]
+
+  const railToggle = (
+    <button
+      type="button"
+      onClick={toggleRail}
+      title={rail ? t('nav.expand') : t('nav.collapse')}
+      aria-label={rail ? t('nav.expand') : t('nav.collapse')}
+      aria-expanded={!rail}
+      className="btn btn-ghost btn-xs"
+    >
+      {rail ? '»' : '«'}
+    </button>
+  )
+
+  // ---- Format réduit ------------------------------------------------------
+  if (rail) {
+    return (
+      <aside className="flex h-full w-14 flex-col items-center gap-1 bg-base-200 p-2">
+        <a
+          href={href('/')}
+          title={t('app.title')}
+          className="mb-1 rounded-lg p-2 text-xl transition-colors hover:bg-base-300"
+        >
+          <span aria-hidden>✅</span>
+        </a>
+
+        {links.map((item) => {
+          const active = isCurrent(current, item.path)
+          return (
+            <a
+              key={item.path}
+              href={href(item.path)}
+              onClick={onNavigate}
+              title={item.label}
+              aria-label={item.label}
+              aria-current={active ? 'page' : undefined}
+              className={`${RAIL_ROW} ${active ? ROW_ACTIVE : ''}`}
+            >
+              <span aria-hidden>{item.icon}</span>
+            </a>
+          )
+        })}
+
+        <div className="my-1 h-px w-6 bg-base-300" />
+
+        <div className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
+          {projects.map((p) => {
+            const active = currentProjectId === p.id
+            return (
+              <a
+                key={p.id}
+                href={href(`/project?id=${p.id}`)}
+                onClick={onNavigate}
+                title={`${p.name} — ${p.doneCount}/${p.taskCount}`}
+                aria-label={p.name}
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm transition ${
+                  active ? 'ring-2 ring-primary' : 'hover:brightness-95'
+                }`}
+                style={{ backgroundColor: `${p.color}26` }}
+              >
+                <span aria-hidden>{p.emoji}</span>
+              </a>
+            )
+          })}
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          title={t('project.new')}
+          aria-label={t('project.new')}
+          onClick={toggleRail}
+        >
+          ＋
+        </button>
+        {railToggle}
+      </aside>
+    )
+  }
+
+  // ---- Format déplié ------------------------------------------------------
   const rowClass = (path: string) => `${ROW} ${isCurrent(current, path) ? ROW_ACTIVE : ''}`
 
   return (
     <aside className="flex h-full w-72 flex-col gap-1 bg-base-200 p-3">
-      <a
-        href={href('/')}
-        className="mb-2 flex items-center gap-2 rounded-lg px-3 py-2 text-xl font-bold transition-colors hover:bg-base-300"
-      >
-        <span aria-hidden>✅</span>
-        {t('app.title')}
-      </a>
+      <div className="mb-2 flex items-center gap-1">
+        <a
+          href={href('/')}
+          className="flex flex-1 items-center gap-2 rounded-lg px-3 py-2 text-xl font-bold transition-colors hover:bg-base-300"
+        >
+          <span aria-hidden>✅</span>
+          {t('app.title')}
+        </a>
+        <span className="hidden lg:inline">{railToggle}</span>
+      </div>
 
       <nav className="flex flex-col gap-0.5">
-        {[
-          { path: '/', icon: '🏠', label: t('nav.dashboard') },
-          { path: '/settings', icon: '⚙️', label: t('nav.settings') }
-        ].map((item) => {
+        {links.map((item) => {
           const active = isCurrent(current, item.path)
           return (
             <a

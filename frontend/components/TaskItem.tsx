@@ -15,6 +15,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Task } from '../lib/api'
 import { href } from '../lib/links'
+import { plainText } from '../lib/richText'
 import { useTodos } from '../lib/store'
 import { DueDate, PersonAvatar, PriorityDot, STATUS_ACCENT, TagPill } from './ui'
 
@@ -64,7 +65,9 @@ export function TaskItem({ task, onEdit }: { task: Task; onEdit: (t: Task) => vo
           )}
 
           {task.notes && (
-            <p className="mt-1 line-clamp-2 text-sm opacity-60 sm:col-span-2">{task.notes}</p>
+            <p className="mt-1 line-clamp-2 text-sm opacity-60 sm:col-span-2">
+              {plainText(task.notes)}
+            </p>
           )}
 
           {/* Niveau 2 : la ligne méta, discrète */}

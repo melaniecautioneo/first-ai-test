@@ -110,6 +110,24 @@ export function renderNotes(source: string): string {
 }
 
 /**
+ * Version sans balisage, pour les aperçus d'une ou deux lignes (liste,
+ * carte de kanban). Afficher « - **Demo**[Spec](https://…) » dans un aperçu
+ * est illisible : on ne garde que les mots.
+ */
+export function plainText(source: string): string {
+  return source
+    .replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, '· ')
+    .replace(/^\s*#{1,3}\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/\*\*([^*]+)\*\*|__([^_]+)__|_([^_]+)_|`([^`]+)`/g, '$1$2$3$4')
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
+/**
  * Entoure la sélection d'un champ texte (gras, souligné…) et renvoie le
  * nouveau contenu avec la position du curseur, pour que la frappe continue
  * naturellement après le clic sur un bouton de la barre d'outils.
