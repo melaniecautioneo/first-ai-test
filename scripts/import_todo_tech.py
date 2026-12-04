@@ -18,6 +18,7 @@ versionné : il est ignoré par git et reste dans votre navigateur.
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import re
 import sys
@@ -57,17 +58,82 @@ PRIORITY_RULES: list[tuple[str, str]] = [
     (r"⭐|au\s+plus\s+tard|avant\s+le\s+\d|prioritaire", "HIGH"),
 ]
 
-# Le titre s'arrête dès que le texte bascule dans le détail : état d'avancement,
-# lien, date… Sans cela, toutes les cartes se ressemblent dans le kanban.
+# Le titre ne garde que l'ACTION. Tout ce qui est déjà rendu par une colonne
+# du kanban (l'avancement) ou par le champ échéance (la date) en est retiré :
+# le relire dans le titre alourdit la lecture sans rien apprendre.
 TITLE_STOP = re.compile(
     r"\s+(?:spec\s|SPEC\b|mettre\s+en\s+ligne|mis\s+en\s+ligne|en\s+attente"
     r"|attente\s+d|maquettes?\b|ticket\b|https?://|\d{4}-\d{2}-\d{2}|⭐)",
     re.IGNORECASE,
 )
 
+# Les mêmes expressions, à EFFACER cette fois (quand couper laisserait un
+# titre d'un ou deux mots : « Optin », « Manda », « GL »).
+NOISE = re.compile(
+    r"\s*(?:spec\s+(?:technique\s+)?(?:prête|prêt|à\s+écrire)?|SPEC\b"
+    r"|mettre\s+en\s+ligne|mis\s+en\s+ligne|en\s+attente|attente\s+d[eu’']\w*"
+    r"|maquettes?\b|inté\b|pas\s+prio\s*:?|prioritaire"
+    r"|ticket\s+\w+\s+\d{4}|https?://\S+|\d{4}-\d{2}-\d{2}|⭐+)\s*",
+    re.IGNORECASE,
+)
+
+MONTHS = {
+    "janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5,
+    "juin": 6, "juillet": 7, "août": 8, "aout": 8, "septembre": 9, "sept": 9,
+    "octobre": 10, "oct": 10, "novembre": 11, "nov": 11, "décembre": 12,
+    "decembre": 12, "dec": 12, "déc": 12,
+}
+_MONTH = "|".join(sorted(MONTHS, key=len, reverse=True))
+_WEEKDAY = r"lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche"
+
+# Ordre important : la forme la plus précise d'abord.
+# Le `(?!\s*\d{4})` écarte « sept 2026 », qui désigne un vieux ticket et non
+# une échéance.
+DATE_RES = [
+    re.compile(
+        rf"\s*(?:au\s+plus\s+tard\s+|avant\s+le\s+|pour\s+le\s+|d['’]ici\s+|dès\s+)?"
+        rf"(?:{_WEEKDAY})?\s*(?P<day>\d{{1,2}})\s+(?P<month>{_MONTH})\b(?!\s*\d{{4}})\s*",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        rf"\s*(?:pour\s+(?:la\s+saison\s+en\s+)?|en\s+|dès\s+|[-–]\s*)"
+        # Un mois suivi d'un chiffre (« oct 26 », « sept 2026 ») nomme un
+        # document, pas une échéance.
+        rf"(?P<month>{_MONTH})(?:\s*/\s*(?:{_MONTH}))?\b(?!\s*\d)\s*",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        rf"\s*\b(?P<month>{_MONTH})\s*/\s*(?:{_MONTH})\b(?!\s*\d{{4}})\s*", re.IGNORECASE
+    ),
+]
+
+
+def extract_due(text: str, today: datetime) -> tuple[str | None, str]:
+    """Retourne (échéance ISO, texte sans l'expression de date).
+
+    « au plus tard lundi 30 nov » devient une vraie date dans le champ
+    échéance ; le titre, lui, n'a plus à la porter.
+    """
+    for pattern in DATE_RES:
+        match = pattern.search(text)
+        if not match:
+            continue
+        month = MONTHS[match.group("month").lower()]
+        day = int(match.groupdict().get("day") or 1)
+        # « 31 novembre » n'existe pas : on retombe sur le dernier jour du mois
+        # plutôt que de perdre l'échéance.
+        day = max(1, min(day, calendar.monthrange(today.year, month)[1]))
+        due = datetime(today.year, month, day, 17, 0, tzinfo=timezone.utc)
+        # Une date de plus de six mois dans le passé vise l'année suivante.
+        if due < today - timedelta(days=180):
+            due = due.replace(year=today.year + 1)
+        cleaned = (text[: match.start()] + " " + text[match.end():]).strip()
+        return due.isoformat().replace("+00:00", "Z"), re.sub(r"\s+", " ", cleaned)
+    return None, text
+
 
 def make_title(body: str) -> str:
-    """Première idée de la ligne, coupée proprement à 80 caractères.
+    """L'action à mener, en 80 caractères, sans date ni état d'avancement.
 
     On garde les préfixes de catégorie (« GLI : mettre la CB… ») : couper au
     deux-points donnerait des cartes intitulées « GLI », « GL », « Dash ».
@@ -75,18 +141,13 @@ def make_title(body: str) -> str:
     head = re.split(r"\s*[●○•]\s*|\s{3,}", body[:220])[0]
     stop = TITLE_STOP.search(head)
     title = (head[: stop.start()] if stop else head).strip(" -–:,")
-    if len(title) < 20:  # coupe trop agressive : on reprend la ligne entière
-        title = head.strip(" -–:,")
+    if len(title) < 20:
+        # Couper laisserait un ou deux mots : on efface le bruit sur place.
+        title = re.sub(r"\s+", " ", NOISE.sub(" ", head)).strip(" -–:,")
     if len(title) > 80:
         title = title[:80].rsplit(" ", 1)[0] + "…"
     return title
 
-MONTHS = {
-    "janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5,
-    "juin": 6, "juillet": 7, "août": 8, "aout": 8, "septembre": 9,
-    "octobre": 10, "novembre": 11, "nov": 11, "décembre": 12, "decembre": 12,
-    "dec": 12, "déc": 12,
-}
 
 
 def read_pdf(path: str) -> list[str]:
@@ -159,20 +220,6 @@ def guess(rules: list[tuple[str, str]], text: str, default: str) -> str:
         if re.search(pattern, text, re.IGNORECASE):
             return value
     return default
-
-
-def guess_due(text: str, today: datetime) -> str | None:
-    """Repère « lundi 7 dec », « 31 décembre », « Février »… Prudent par défaut."""
-    m = re.search(r"\b(\d{1,2})\s+(" + "|".join(MONTHS) + r")\b", text, re.IGNORECASE)
-    if not m:
-        return None
-    day, month = int(m.group(1)), MONTHS[m.group(2).lower()]
-    year = today.year
-    # Une échéance plus de 6 mois dans le passé désigne l'année suivante.
-    guess_date = datetime(year, month, min(day, 28), 17, 0, tzinfo=timezone.utc)
-    if guess_date < today - timedelta(days=180):
-        guess_date = guess_date.replace(year=year + 1)
-    return guess_date.isoformat().replace("+00:00", "Z")
 
 
 def extract_items(text: str) -> list[tuple[list[str], str]]:
@@ -255,10 +302,15 @@ def build(pdf_path: str, now: datetime) -> dict:
         })
         for order, (who, body) in enumerate(items):
             task_id = take_id()
-            title = make_title(body)
             # L'état d'avancement est écrit dans l'en-tête de la ligne, pas au
-            # fond de la note : on ne devine le statut que sur le début.
+            # fond de la note : on ne devine le statut que sur le début, et
+            # AVANT de nettoyer le texte.
             head = body[:200]
+            status = guess(STATUS_RULES, head, "TODO")
+            priority = guess(PRIORITY_RULES, head, "MEDIUM")
+            # La date part dans le champ échéance et quitte le texte.
+            due, body = extract_due(body, now)
+            title = make_title(body)
             # La note ne répète pas le titre quand celui-ci reprend la ligne
             # entière. Si le titre a été tronqué (« … »), on garde le texte
             # complet : couper au milieu d'un mot rendrait la note illisible.
@@ -272,9 +324,9 @@ def build(pdf_path: str, now: datetime) -> dict:
                 "assigneeId": by_name[who[0]] if who else None,
                 "title": title or body[:60],
                 "notes": detail[:900] or None,
-                "status": guess(STATUS_RULES, head, "TODO"),
-                "priority": guess(PRIORITY_RULES, head, "MEDIUM"),
-                "dueAt": guess_due(head, now),
+                "status": status,
+                "priority": priority,
+                "dueAt": due,
                 "position": float(order),
                 "createdAt": stamp,
                 "updatedAt": stamp,

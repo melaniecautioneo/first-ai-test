@@ -61,11 +61,14 @@ export function StatusBadge({ status }: { status: TaskStatus }) {
 export function DueDate({
   dueAt,
   overdue,
-  done
+  done,
+  size = 'sm'
 }: {
   dueAt: string
   overdue: boolean
   done: boolean
+  /** `md` : version appuyée pour les cartes du kanban. */
+  size?: 'sm' | 'md'
 }) {
   const { t, i18n } = useTranslation()
   const soon = !done && !overdue && daysUntil(dueAt) === 0
@@ -78,9 +81,23 @@ export function DueDate({
         ? 'font-medium text-warning'
         : 'opacity-60'
 
+  // Sur une carte de kanban il n'y a pas de colonne de droite où aligner la
+  // date : elle doit donc porter seule, en pastille pleine.
+  const strong = done
+    ? 'bg-base-200 opacity-50'
+    : overdue
+      ? 'bg-error/15 font-semibold text-error'
+      : soon
+        ? 'bg-warning/20 font-semibold text-warning'
+        : 'bg-base-200 font-medium'
+
   return (
     <span
-      className={`shrink-0 text-xs whitespace-nowrap tabular-nums ${tone}`}
+      className={
+        size === 'md'
+          ? `inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs whitespace-nowrap tabular-nums ${strong}`
+          : `shrink-0 text-xs whitespace-nowrap tabular-nums ${tone}`
+      }
       title={new Date(dueAt).toLocaleString(i18n.language)}
     >
       <span aria-hidden>{overdue ? '⚠️' : '📅'}</span> {humanDate(dueAt, t, i18n.language)}

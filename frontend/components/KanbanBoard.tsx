@@ -57,11 +57,18 @@ function Card({
             {project.emoji} {project.name}
           </span>
         )}
-        {task.dueAt && <DueDate dueAt={task.dueAt} overdue={task.overdue} done={done} />}
         {task.tags.map((g) => (
           <TagPill key={g.id} tag={g} />
         ))}
       </div>
+
+      {/* L'échéance a sa propre ligne, en pastille : sur un tableau kanban
+          c'est elle qu'on cherche en premier, pas le projet. */}
+      {task.dueAt && (
+        <div className="mt-1.5">
+          <DueDate dueAt={task.dueAt} overdue={task.overdue} done={done} size="md" />
+        </div>
+      )}
 
       {/* Alternative au glisser-déposer : au clavier et sur mobile. */}
       <div className="mt-1 flex justify-end">
