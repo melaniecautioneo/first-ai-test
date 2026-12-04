@@ -187,6 +187,35 @@
     "move": "Déplacer vers",
     "count_one": "{{count}} tâche",
     "count_other": "{{count}} tâches",
-    "hint": "Glissez une carte d'une colonne à l'autre pour changer son étape."
+    "hint": "Glissez une carte d'une colonne à l'autre pour changer son étape — et l'en-tête d'une colonne pour réordonner le tableau.",
+    "reorder": "Glissez l'en-tête pour déplacer la colonne",
+    "moveLeft": "Déplacer vers la gauche",
+    "moveRight": "Déplacer vers la droite"
+  },
+  "notes": {
+    "bold": "Gras",
+    "italic": "Italique",
+    "underline": "Souligné",
+    "bullet": "Liste à puces",
+    "numbered": "Liste numérotée",
+    "heading": "Titre",
+    "quote": "Citation",
+    "link": "Insérer un lien",
+    "write": "Écrire",
+    "read": "Lire",
+    "clickToEdit": "Cliquez pour modifier",
+    "linkUrl": "Adresse du lien (https://…)",
+    "linkLabel": "Texte affiché",
+    "help": "**gras** · _italique_ · __souligné__ · - puce · [texte](lien)"
+  },
+  "attach": {
+    "title": "Specs & pièces jointes",
+    "addLink": "Lien",
+    "addFile": "Fichier",
+    "add": "Ajouter",
+    "remove": "Retirer",
+    "namePlaceholder": "Nom affiché (facultatif)",
+    "tooBig": "Fichier trop lourd ({{max}} Ko maximum tant qu'il n'y a pas de serveur de fichiers).",
+    "localWarning": "Les fichiers déposés restent dans ce navigateur."
   }
 }

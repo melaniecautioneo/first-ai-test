@@ -187,6 +187,35 @@
     "move": "Move to",
     "count_one": "{{count}} task",
     "count_other": "{{count}} tasks",
-    "hint": "Drag a card between columns to change its stage."
+    "hint": "Drag a card between columns to change its stage — and a column header to reorder the board.",
+    "reorder": "Drag the header to move the column",
+    "moveLeft": "Move left",
+    "moveRight": "Move right"
+  },
+  "notes": {
+    "bold": "Bold",
+    "italic": "Italic",
+    "underline": "Underline",
+    "bullet": "Bullet list",
+    "numbered": "Numbered list",
+    "heading": "Heading",
+    "quote": "Quote",
+    "link": "Insert a link",
+    "write": "Write",
+    "read": "Read",
+    "clickToEdit": "Click to edit",
+    "linkUrl": "Link address (https://…)",
+    "linkLabel": "Displayed text",
+    "help": "**bold** · _italic_ · __underline__ · - bullet · [text](link)"
+  },
+  "attach": {
+    "title": "Specs & attachments",
+    "addLink": "Link",
+    "addFile": "File",
+    "add": "Add",
+    "remove": "Remove",
+    "namePlaceholder": "Displayed name (optional)",
+    "tooBig": "File too large ({{max}} KB max until there is a file server).",
+    "localWarning": "Uploaded files stay in this browser."
   }
 }

@@ -108,6 +108,12 @@ impl Task {
         self.assignee_id
     }
 
+    /// Les liens et fichiers rattachés. Une colonne JSON illisible côté SQL
+    /// ne doit jamais fuiter telle quelle dans l'API.
+    async fn attachments(&self) -> Vec<Attachment> {
+        serde_json::from_str(&self.attachments).unwrap_or_default()
+    }
+
     /// La personne en charge de la tâche.
     async fn assignee(&self, ctx: &Context<'_>) -> Result<Option<Person>> {
         let Some(pid) = self.assignee_id else {
@@ -619,15 +625,19 @@ impl MutationRoot {
         .await?;
 
         let id: i64 = sqlx::query_scalar(
-            "INSERT INTO tasks (project_id, parent_id, assignee_id, title, notes, status, priority,
-                                due_at, position, created_at, updated_at, completed_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            "INSERT INTO tasks (project_id, parent_id, assignee_id, title, notes, attachments,
+                                status, priority, due_at, position, created_at, updated_at,
+                                completed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(input.project_id)
         .bind(input.parent_id)
         .bind(input.assignee_id)
         .bind(title)
         .bind(input.notes.as_deref())
+        .bind(serde_json::to_string(
+            &input.attachments.unwrap_or_default(),
+        )?)
         .bind(status)
         .bind(input.priority.unwrap_or(Priority::Medium))
         .bind(input.due_at)
@@ -693,6 +703,13 @@ impl MutationRoot {
         } else if let Some(pid) = patch.project_id {
             sqlx::query("UPDATE tasks SET project_id = ? WHERE id = ?")
                 .bind(pid)
+                .bind(id)
+                .execute(pool)
+                .await?;
+        }
+        if let Some(list) = patch.attachments {
+            sqlx::query("UPDATE tasks SET attachments = ? WHERE id = ?")
+                .bind(serde_json::to_string(&list)?)
                 .bind(id)
                 .execute(pool)
                 .await?;

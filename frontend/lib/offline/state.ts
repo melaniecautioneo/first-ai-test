@@ -9,10 +9,10 @@
  * Avantages : l'app démarre instantanément, fonctionne dans le métro, et peut
  * être hébergée sur GitHub Pages (qui ne sait servir que des fichiers).
  */
-import type { Person, Priority, Project, Tag, TaskStatus } from '../api'
+import type { Attachment, Person, Priority, Project, Tag, TaskStatus } from '../api'
 
-export const STORAGE_KEY = 'todo.state.v2'
-export const STATE_VERSION = 2
+export const STORAGE_KEY = 'todo.state.v3'
+export const STATE_VERSION = 3
 
 /** Une tâche telle qu'elle est stockée (à plat, avec des ids d'étiquettes). */
 export interface StoredTask {
@@ -22,6 +22,7 @@ export interface StoredTask {
   assigneeId: number | null
   title: string
   notes: string | null
+  attachments: Attachment[]
   status: TaskStatus
   priority: Priority
   dueAt: string | null
@@ -167,6 +168,7 @@ export function demoState(): LocalState {
     projectId,
     parentId: null,
     assigneeId: people[i % people.length].id,
+    attachments: [],
     title,
     notes: null,
     status,
@@ -186,6 +188,7 @@ export function demoState(): LocalState {
       projectId: -1,
       parentId: parent,
       assigneeId: null,
+      attachments: [],
       title,
       notes: null,
       status: 'TODO',

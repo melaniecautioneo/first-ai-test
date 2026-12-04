@@ -107,6 +107,24 @@ pub struct Project {
     pub created_at: DateTime<Utc>,
 }
 
+/// Nature d'une pièce jointe : un lien externe, ou un fichier déposé dans
+/// le navigateur (stocké en data URL tant qu'il n'y a pas de stockage objet).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Enum, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum AttachmentKind {
+    Link,
+    File,
+}
+
+/// Un lien vers une spec, un document, ou un fichier joint.
+#[derive(Debug, Clone, SimpleObject, InputObject, Serialize, Deserialize)]
+#[graphql(input_name = "AttachmentInput")]
+pub struct Attachment {
+    pub name: String,
+    pub url: String,
+    pub kind: AttachmentKind,
+}
+
 /// Une personne à qui l'on peut confier une tâche (membre de l'équipe).
 #[derive(Debug, Clone, SimpleObject, sqlx::FromRow)]
 pub struct Person {
@@ -132,6 +150,8 @@ pub struct Task {
     pub assignee_id: Option<i64>,
     pub title: String,
     pub notes: Option<String>,
+    /// Stocké en JSON dans SQLite, exposé en liste typée côté GraphQL.
+    pub attachments: String,
     pub status: TaskStatus,
     pub priority: Priority,
     pub due_at: Option<DateTime<Utc>>,
@@ -193,6 +213,7 @@ pub struct TaskInput {
     pub project_id: Option<i64>,
     pub parent_id: Option<i64>,
     pub assignee_id: Option<i64>,
+    pub attachments: Option<Vec<Attachment>>,
     pub priority: Option<Priority>,
     pub status: Option<TaskStatus>,
     pub due_at: Option<DateTime<Utc>>,
@@ -211,6 +232,7 @@ pub struct TaskPatch {
     pub status: Option<TaskStatus>,
     pub due_at: Option<DateTime<Utc>>,
     pub assignee_id: Option<i64>,
+    pub attachments: Option<Vec<Attachment>>,
     /// Position manuelle (utilisée par la synchronisation hors ligne).
     pub position: Option<f64>,
     #[graphql(default)]

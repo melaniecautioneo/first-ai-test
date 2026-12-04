@@ -22,6 +22,7 @@ import {
   API_URL,
   GraphQLError,
   SYNC_ENABLED,
+  type Attachment,
   type Person,
   type Project,
   type Tag
@@ -38,6 +39,7 @@ interface ServerTask {
   projectId: number | null
   parentId: number | null
   assigneeId: number | null
+  attachments: Attachment[]
   title: string
   notes: string | null
   status: StoredTask['status']
@@ -225,6 +227,7 @@ export function applyOutcome(state: LocalState, outcome: SyncOutcome): LocalStat
       projectId: t.projectId,
       parentId: t.parentId,
       assigneeId: t.assigneeId,
+      attachments: t.attachments ?? [],
       title: t.title,
       notes: t.notes,
       status: t.status,

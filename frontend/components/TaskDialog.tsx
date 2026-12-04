@@ -1,20 +1,27 @@
 /**
  * Popin de tâche — UNE seule pour la création et la modification.
  *
- * Pourquoi une seule : avant, la création et l'édition étaient deux
- * formulaires distincts, et la popin d'édition ne reprenait pas les codes
- * graphiques du tableau de bord. Ici, les deux modes partagent la même mise
- * en page et réutilisent les composants de la liste (`DueDate`,
- * `PriorityDot`, `TagPill`, bandeau de couleur du projet) : ce qu'on voit
- * dans la popin ressemble à ce qu'on verra dans la liste.
+ * Mise en page en deux colonnes sur grand écran :
+ *
+ *   ┌─────────────────────────────────────┬──────────────────┐
+ *   │ titre                               │ étape            │
+ *   │ description mise en forme (large)   │ assigné à        │
+ *   │ liens vers les specs, fichiers      │ échéance, …      │
+ *   └─────────────────────────────────────┴──────────────────┘
+ *
+ * Le contenu qu'on LIT (titre, description, specs) occupe la place ; les
+ * champs de classement, qu'on remplit une fois, tiennent dans une colonne
+ * étroite. Sur mobile les deux colonnes s'empilent, contenu d'abord.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Priority, Task, TaskStatus } from '../lib/api'
+import type { Attachment, Priority, Task, TaskStatus } from '../lib/api'
 import { fromDateInput, fullDate, toDateInput } from '../lib/dates'
 import { parseQuickAdd } from '../lib/quickAdd'
 import { useTodos } from '../lib/store'
-import { DueDate, PersonAvatar, PRIORITIES, PriorityDot, STATUSES, TagPill } from './ui'
+import { Attachments } from './Attachments'
+import { NotesEditor } from './NotesEditor'
+import { DueDate, PersonAvatar, PRIORITIES, STATUSES, STATUS_ACCENT } from './ui'
 
 export function TaskDialog({
   task,
@@ -29,11 +36,12 @@ export function TaskDialog({
   const { t, i18n } = useTranslation()
   const { createTask, updateTask, deleteTask, toggleTask, createTag, tags, projects, people, busy } =
     useTodos()
-  const titleRef = useRef<HTMLInputElement>(null)
+  const titleRef = useRef<HTMLTextAreaElement>(null)
   const editing = Boolean(task)
 
   const [title, setTitle] = useState(task?.title ?? '')
   const [notes, setNotes] = useState(task?.notes ?? '')
+  const [attachments, setAttachments] = useState<Attachment[]>(task?.attachments ?? [])
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? 'TODO')
   const [priority, setPriority] = useState<Priority>(task?.priority ?? 'MEDIUM')
   const [project, setProject] = useState<string>(
@@ -49,10 +57,7 @@ export function TaskDialog({
   // En création seulement : `!urgent @demain #tag` pilote les champs.
   // En modification on ne touche pas au titre, sinon un titre contenant
   // « # » ou « ! » serait amputé.
-  const parsed = useMemo(
-    () => (editing ? null : parseQuickAdd(title)),
-    [title, editing]
-  )
+  const parsed = useMemo(() => (editing ? null : parseQuickAdd(title)), [title, editing])
   const effectiveTitle = (parsed ? parsed.title : title).trim()
 
   useEffect(() => {
@@ -75,7 +80,6 @@ export function TaskDialog({
 
   const selectedProject = projects.find((p) => String(p.id) === project)
   const selectedPerson = people.find((p) => String(p.id) === assignee)
-  const chosenTags = tags.filter((g) => tagIds.includes(g.id))
   const dueIso = due ? fromDateInput(due) : null
   const overdue = Boolean(dueIso && status !== 'DONE' && new Date(dueIso).getTime() < Date.now())
 
@@ -98,6 +102,7 @@ export function TaskDialog({
       await updateTask(task.id, {
         title: effectiveTitle,
         notes,
+        attachments,
         status,
         priority,
         dueAt: dueIso,
@@ -112,6 +117,7 @@ export function TaskDialog({
       await createTask({
         title: effectiveTitle,
         notes: notes || null,
+        attachments,
         projectId: project ? Number(project) : null,
         assigneeId: assignee ? Number(assignee) : null,
         status,
@@ -133,10 +139,18 @@ export function TaskDialog({
     setNewSubtask('')
   }
 
+  /** Un bloc de la colonne de droite : intitulé discret + champ. */
+  const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
+    <label className="form-control">
+      <span className="label-text text-xs opacity-70">{label}</span>
+      {children}
+    </label>
+  )
+
   return (
     <div className="modal modal-open" role="dialog">
-      <div className="modal-box max-w-2xl p-0">
-        {/* En-tête : même bandeau de couleur de projet que dans la liste. */}
+      <div className="modal-box w-11/12 max-w-5xl p-0">
+        {/* En-tête : bandeau de couleur du projet, comme dans la liste. */}
         <div className="flex items-start gap-3 border-b border-base-300 p-4">
           <div
             className="project-stripe self-stretch"
@@ -145,247 +159,218 @@ export function TaskDialog({
           {task && (
             <input
               type="checkbox"
-              className="checkbox checkbox-primary mt-1"
+              className="checkbox checkbox-primary mt-2"
               checked={status === 'DONE'}
-              onChange={() => {
-                setStatus(status === 'DONE' ? 'TODO' : 'DONE')
-              }}
+              onChange={() => setStatus(status === 'DONE' ? 'TODO' : 'DONE')}
               aria-label={t('status.DONE')}
             />
           )}
           <div className="min-w-0 flex-1">
-            <p className="mb-1 text-xs tracking-wide uppercase opacity-50">
+            <p className="mb-1 flex items-center gap-2 text-xs tracking-wide uppercase opacity-50">
               {editing ? t('task.edit') : t('task.new')}
+              <span className={`h-2 w-2 rounded-full ${STATUS_ACCENT[status]}`} />
+              {t(`status.${status}`)}
             </p>
-            <input
+            {/* Un textarea, pas un input : les titres longs doivent se lire
+                en entier, pas défiler sous le curseur. */}
+            <textarea
               ref={titleRef}
-              className={`input input-ghost w-full px-0 text-lg font-medium focus:px-3 ${
+              rows={1}
+              className={`textarea textarea-ghost w-full resize-none overflow-hidden px-0 text-xl leading-snug font-semibold focus:px-3 ${
                 status === 'DONE' ? 'task-done-title' : ''
               }`}
               placeholder={t('task.newPlaceholder')}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value)
+                e.target.style.height = 'auto'
+                e.target.style.height = `${e.target.scrollHeight}px`
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.preventDefault()
+              }}
             />
           </div>
+          {dueIso && (
+            <div className="mt-6 hidden sm:block">
+              <DueDate dueAt={dueIso} overdue={overdue} done={status === 'DONE'} size="md" />
+            </div>
+          )}
         </div>
 
-        <form onSubmit={submit} className="grid gap-4 p-4">
-          <label className="form-control">
-            <span className="label-text text-xs opacity-70">{t('task.notes')}</span>
-            <textarea
-              className="textarea h-20 w-full"
-              placeholder={t('task.notesPlaceholder')}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </label>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="form-control">
-              <span className="label-text text-xs opacity-70">{t('task.status')}</span>
-              <select
-                className="select select-sm w-full"
-                value={status}
-                onChange={(e) => setStatus(e.target.value as TaskStatus)}
-              >
-                {STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {t(`status.${s}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="form-control">
-              <span className="label-text text-xs opacity-70">{t('task.priority')}</span>
-              <select
-                className="select select-sm w-full"
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as Priority)}
-              >
-                {PRIORITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {t(`priority.${p}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="form-control">
-              <span className="label-text text-xs opacity-70">{t('task.project')}</span>
-              <select
-                className="select select-sm w-full"
-                value={project}
-                onChange={(e) => setProject(e.target.value)}
-              >
-                <option value="">{t('nav.inbox')}</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.emoji} {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="form-control">
-              <span className="label-text text-xs opacity-70">{t('task.due')}</span>
-              <input
-                type="date"
-                className="input input-sm w-full"
-                value={due}
-                onChange={(e) => setDue(e.target.value)}
+        <form onSubmit={submit}>
+          <div className="grid gap-0 lg:grid-cols-[1fr_19rem]">
+            {/* ---- Colonne de gauche : ce qu'on lit ---- */}
+            <div className="flex min-h-0 flex-col gap-4 p-4 lg:border-r lg:border-base-300">
+              <NotesEditor
+                value={notes}
+                onChange={setNotes}
+                startInReadMode={Boolean(task && (task.notes ?? '').trim())}
               />
-            </label>
-
-            <label className="form-control sm:col-span-2">
-              <span className="label-text text-xs opacity-70">{t('people.assignee')}</span>
-              <select
-                className="select select-sm w-full"
-                value={assignee}
-                onChange={(e) => setAssignee(e.target.value)}
-              >
-                <option value="">{t('people.unassigned')}</option>
-                {people.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div>
-            <span className="label-text text-xs opacity-70">{t('task.tags')}</span>
-            <div className="mt-1 flex flex-wrap gap-1">
-              {tags.length === 0 && <span className="text-xs opacity-60">{t('common.none')}</span>}
-              {tags.map((tag) => {
-                const on = tagIds.includes(tag.id)
-                return (
-                  <button
-                    key={tag.id}
-                    type="button"
-                    className={`rounded-full border px-2 py-0.5 text-xs transition ${
-                      on ? 'text-white' : 'opacity-70 hover:opacity-100'
-                    }`}
-                    style={{
-                      color: on ? '#fff' : tag.color,
-                      borderColor: tag.color,
-                      backgroundColor: on ? tag.color : 'transparent'
-                    }}
-                    onClick={() =>
-                      setTagIds((ids) =>
-                        ids.includes(tag.id) ? ids.filter((i) => i !== tag.id) : [...ids, tag.id]
-                      )
-                    }
-                  >
-                    {tag.name}
-                  </button>
-                )
-              })}
+              <Attachments items={attachments} onChange={setAttachments} />
             </div>
-          </div>
 
-          {task && (
-            <div>
-              <span className="label-text text-xs opacity-70">{t('task.subtasks')}</span>
-              <ul className="mt-1 space-y-1">
-                {task.subtasks.map((s) => (
-                  <li key={s.id} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="checkbox checkbox-xs"
-                      checked={s.status === 'DONE'}
-                      onChange={() => void toggleTask(s.id)}
-                    />
-                    <span className={`flex-1 ${s.status === 'DONE' ? 'task-done-title' : ''}`}>
-                      {s.title}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs text-error"
-                      onClick={() => void deleteTask(s.id)}
-                    >
-                      ✕
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-2 flex gap-2">
-                <input
-                  className="input input-sm flex-1"
-                  placeholder={t('task.subtaskPlaceholder')}
-                  value={newSubtask}
-                  onChange={(e) => setNewSubtask(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      void addSubtask()
-                    }
-                  }}
-                />
-                <button type="button" className="btn btn-sm" onClick={() => void addSubtask()}>
-                  ➕
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Aperçu : exactement le rendu de la liste. */}
-          <div className="rounded-box bg-base-200/60 p-3">
-            <p className="mb-2 text-xs tracking-wide uppercase opacity-50">
-              {t('task.preview')}
-            </p>
-            <div className="flex items-start gap-3">
-              <div
-                className="project-stripe self-stretch"
-                style={{ backgroundColor: selectedProject?.color ?? 'transparent' }}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-start gap-3">
-                  <span
-                    className={`min-w-0 flex-1 font-medium break-words ${
-                      status === 'DONE' ? 'task-done-title' : ''
-                    }`}
+            {/* ---- Colonne de droite : le classement ---- */}
+            <div className="flex flex-col gap-3 bg-base-200/40 p-4">
+              <Field label={t('people.assignee')}>
+                <div className="flex items-center gap-2">
+                  {selectedPerson && <PersonAvatar person={selectedPerson} size="sm" />}
+                  <select
+                    className="select select-sm w-full"
+                    value={assignee}
+                    onChange={(e) => setAssignee(e.target.value)}
                   >
-                    {effectiveTitle || t('task.newPlaceholder')}
-                  </span>
-                  {dueIso && (
-                    <DueDate dueAt={dueIso} overdue={overdue} done={status === 'DONE'} />
-                  )}
+                    <option value="">{t('people.unassigned')}</option>
+                    {people.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs opacity-70">
-                  {selectedPerson && (
-                    <span className="flex items-center gap-1">
-                      <PersonAvatar person={selectedPerson} size="xs" />
-                      {selectedPerson.name}
-                    </span>
-                  )}
-                  <PriorityDot priority={priority} />
-                  {status === 'IN_PROGRESS' && (
-                    <span className="font-medium text-primary">▶ {t('status.IN_PROGRESS')}</span>
-                  )}
-                  {selectedProject && (
-                    <span>
-                      {selectedProject.emoji} {selectedProject.name}
-                    </span>
-                  )}
-                  {chosenTags.map((g) => (
-                    <TagPill key={g.id} tag={g} />
+              </Field>
+
+              <Field label={t('task.status')}>
+                <select
+                  className="select select-sm w-full"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as TaskStatus)}
+                >
+                  {STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {t(`status.${s}`)}
+                    </option>
                   ))}
+                </select>
+              </Field>
+
+              <Field label={t('task.due')}>
+                <input
+                  type="date"
+                  className="input input-sm w-full"
+                  value={due}
+                  onChange={(e) => setDue(e.target.value)}
+                />
+              </Field>
+
+              <Field label={t('task.priority')}>
+                <select
+                  className="select select-sm w-full"
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value as Priority)}
+                >
+                  {PRIORITIES.map((p) => (
+                    <option key={p} value={p}>
+                      {t(`priority.${p}`)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field label={t('task.project')}>
+                <select
+                  className="select select-sm w-full"
+                  value={project}
+                  onChange={(e) => setProject(e.target.value)}
+                >
+                  <option value="">{t('nav.inbox')}</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.emoji} {p.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <div>
+                <span className="label-text text-xs opacity-70">{t('task.tags')}</span>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {tags.length === 0 && (
+                    <span className="text-xs opacity-60">{t('common.none')}</span>
+                  )}
+                  {tags.map((tag) => {
+                    const on = tagIds.includes(tag.id)
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        className={`rounded-full border px-2 py-0.5 text-xs transition ${
+                          on ? 'text-white' : 'opacity-70 hover:opacity-100'
+                        }`}
+                        style={{
+                          color: on ? '#fff' : tag.color,
+                          borderColor: tag.color,
+                          backgroundColor: on ? tag.color : 'transparent'
+                        }}
+                        onClick={() =>
+                          setTagIds((ids) =>
+                            ids.includes(tag.id) ? ids.filter((i) => i !== tag.id) : [...ids, tag.id]
+                          )
+                        }
+                      >
+                        {tag.name}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
+
+              {task && (
+                <div>
+                  <span className="label-text text-xs opacity-70">{t('task.subtasks')}</span>
+                  <ul className="mt-1 space-y-1">
+                    {task.subtasks.map((s) => (
+                      <li key={s.id} className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          className="checkbox checkbox-xs"
+                          checked={s.status === 'DONE'}
+                          onChange={() => void toggleTask(s.id)}
+                        />
+                        <span className={`flex-1 ${s.status === 'DONE' ? 'task-done-title' : ''}`}>
+                          {s.title}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs text-error"
+                          onClick={() => void deleteTask(s.id)}
+                        >
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-2 flex gap-1">
+                    <input
+                      className="input input-xs flex-1"
+                      placeholder={t('task.subtaskPlaceholder')}
+                      value={newSubtask}
+                      onChange={(e) => setNewSubtask(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          void addSubtask()
+                        }
+                      }}
+                    />
+                    <button type="button" className="btn btn-xs" onClick={() => void addSubtask()}>
+                      ➕
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {task && (
+                <p className="mt-auto text-[11px] opacity-50">
+                  {t('task.created', { date: fullDate(task.createdAt, i18n.language) })}
+                  {task.completedAt &&
+                    ` · ${t('task.completedOn', { date: fullDate(task.completedAt, i18n.language) })}`}
+                </p>
+              )}
             </div>
           </div>
 
-          {task && (
-            <p className="text-xs opacity-50">
-              {t('task.created', { date: fullDate(task.createdAt, i18n.language) })}
-              {task.completedAt &&
-                ` · ${t('task.completedOn', { date: fullDate(task.completedAt, i18n.language) })}`}
-            </p>
-          )}
-
-          <div className="modal-action mt-0">
+          <div className="modal-action mt-0 border-t border-base-300 p-4">
             {task && (
               <button
                 type="button"

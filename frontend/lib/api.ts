@@ -76,6 +76,13 @@ export interface Tag {
   color: string
 }
 
+/** Un lien vers une spec, ou un fichier joint (gardé en data URL). */
+export interface Attachment {
+  name: string
+  url: string
+  kind: 'LINK' | 'FILE'
+}
+
 /** Un membre de l'équipe, à qui on peut confier une tâche. */
 export interface Person {
   id: number
@@ -101,6 +108,7 @@ export interface Task {
   parentId: number | null
   assigneeId: number | null
   assignee: Person | null
+  attachments: Attachment[]
   title: string
   notes: string | null
   status: TaskStatus
@@ -149,6 +157,7 @@ export interface TaskFilter {
 const TASK_FIELDS = `
   id projectId parentId assigneeId title notes status priority dueAt overdue
   createdAt completedAt
+  attachments { name url kind }
   assignee { id name color archived position }
   tags { id name color }
   subtasks { id title status }
@@ -170,6 +179,7 @@ export const api = {
         projectId: number | null
         parentId: number | null
         assigneeId: number | null
+        attachments: Attachment[]
         title: string
         notes: string | null
         status: TaskStatus
@@ -189,6 +199,7 @@ export const api = {
          tasks(filter: { rootsOnly: false }, sort: MANUAL, limit: 1000) {
            id projectId parentId assigneeId title notes status priority dueAt position
            createdAt updatedAt completedAt
+           attachments { name url kind }
            tags { id }
          }
        }`

@@ -100,8 +100,11 @@ export function TaskItem({ task, onEdit }: { task: Task; onEdit: (t: Task) => vo
             )}
 
             {/* Niveau 3 : étiquettes */}
-            {task.tags.map((tag) => (
-              <TagPill key={tag.id} tag={tag} />
+            {task.attachments.length > 0 && (
+              <span title={t('attach.title')}>🔗 {task.attachments.length}</span>
+            )}
+            {task.tags.map((g) => (
+              <TagPill key={g.id} tag={g} />
             ))}
           </div>
 

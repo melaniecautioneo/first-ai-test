@@ -9,11 +9,15 @@
  * utilisable au clavier et au doigt — le glisser-déposer n'est jamais le
  * seul moyen d'avancer une tâche.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Task, TaskStatus } from '../lib/api'
 import { useTodos } from '../lib/store'
 import { DueDate, PersonAvatar, PriorityDot, STATUS_ACCENT, STATUSES, TagPill } from './ui'
+
+/** Type MIME maison : il distingue le déplacement d'une COLONNE de celui
+ *  d'une carte, les deux se lâchant au même endroit. */
+const COLUMN_TYPE = 'application/x-kanban-column'
 
 function Card({
   task,
@@ -57,6 +61,9 @@ function Card({
             {project.emoji} {project.name}
           </span>
         )}
+        {task.attachments.length > 0 && (
+          <span title={t('attach.title')}>🔗 {task.attachments.length}</span>
+        )}
         {task.tags.map((g) => (
           <TagPill key={g.id} tag={g} />
         ))}
@@ -89,10 +96,55 @@ function Card({
   )
 }
 
+/** Clé de rangement de l'ordre des colonnes, propre à chaque navigateur. */
+const ORDER_KEY = 'todo.boardOrder'
+
+/** Relit l'ordre enregistré en se protégeant d'un stockage abîmé. */
+function readOrder(): TaskStatus[] {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(ORDER_KEY) ?? 'null')
+    if (!Array.isArray(raw)) return STATUSES
+    const kept = raw.filter((s): s is TaskStatus => STATUSES.includes(s as TaskStatus))
+    // On réinjecte les étapes absentes du stockage (ajoutées depuis).
+    return [...kept, ...STATUSES.filter((s) => !kept.includes(s))]
+  } catch {
+    return STATUSES
+  }
+}
+
 export function KanbanBoard({ onEdit }: { onEdit: (t: Task) => void }) {
   const { t } = useTranslation()
   const { allTasks, updateTask } = useTodos()
   const [over, setOver] = useState<TaskStatus | null>(null)
+  const [dragged, setDragged] = useState<TaskStatus | null>(null)
+  // L'ordre n'est relu qu'APRÈS le montage : le rendu serveur et le premier
+  // rendu client doivent être identiques, sinon React se plaint.
+  const [order, setOrder] = useState<TaskStatus[]>(STATUSES)
+
+  useEffect(() => setOrder(readOrder()), [])
+
+  const saveOrder = (next: TaskStatus[]) => {
+    setOrder(next)
+    window.localStorage.setItem(ORDER_KEY, JSON.stringify(next))
+  }
+
+  /** Déplace une colonne devant une autre. */
+  const moveColumn = (from: TaskStatus, to: TaskStatus) => {
+    if (from === to) return
+    const next = order.filter((s) => s !== from)
+    next.splice(next.indexOf(to), 0, from)
+    saveOrder(next)
+  }
+
+  /** Décalage d'un cran — l'équivalent clavier du glisser-déposer. */
+  const shift = (status: TaskStatus, delta: -1 | 1) => {
+    const from = order.indexOf(status)
+    const to = from + delta
+    if (to < 0 || to >= order.length) return
+    const next = [...order]
+    next.splice(to, 0, next.splice(from, 1)[0]!)
+    saveOrder(next)
+  }
 
   const move = (task: Task, status: TaskStatus) => {
     if (task.status === status) return
@@ -102,6 +154,13 @@ export function KanbanBoard({ onEdit }: { onEdit: (t: Task) => void }) {
   const drop = (status: TaskStatus) => (e: React.DragEvent) => {
     e.preventDefault()
     setOver(null)
+    // Deux choses peuvent être lâchées ici : une colonne ou une tâche.
+    const column = e.dataTransfer.getData(COLUMN_TYPE)
+    if (column) {
+      moveColumn(column as TaskStatus, status)
+      setDragged(null)
+      return
+    }
     const id = Number(e.dataTransfer.getData('text/plain'))
     const task = allTasks.find((x) => x.id === id)
     if (task) move(task, status)
@@ -111,7 +170,7 @@ export function KanbanBoard({ onEdit }: { onEdit: (t: Task) => void }) {
     <>
       <p className="px-1 text-xs opacity-50">{t('kanban.hint')}</p>
       <div className="flex gap-3 overflow-x-auto pb-4">
-        {STATUSES.map((status) => {
+        {order.map((status, index) => {
           const items = allTasks.filter((x) => x.status === status)
           return (
             <section
@@ -122,13 +181,48 @@ export function KanbanBoard({ onEdit }: { onEdit: (t: Task) => void }) {
               }}
               onDragLeave={() => setOver((s) => (s === status ? null : s))}
               onDrop={drop(status)}
-              className={`flex w-64 shrink-0 flex-col rounded-box bg-base-200/70 p-2 transition ${
+              className={`group/col flex w-64 shrink-0 flex-col rounded-box bg-base-200/70 p-2 transition ${
                 over === status ? 'ring-2 ring-primary' : ''
-              }`}
+              } ${dragged === status ? 'opacity-40' : ''}`}
             >
-              <header className="mb-2 flex items-center gap-2 px-1">
+              <header
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(COLUMN_TYPE, status)
+                  e.dataTransfer.effectAllowed = 'move'
+                  setDragged(status)
+                }}
+                onDragEnd={() => setDragged(null)}
+                className="mb-2 flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 hover:bg-base-300/60 active:cursor-grabbing"
+                title={t('kanban.reorder')}
+              >
+                <span aria-hidden className="text-xs opacity-0 group-hover/col:opacity-40">
+                  ⠿
+                </span>
                 <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_ACCENT[status]}`} />
                 <h2 className="flex-1 truncate text-sm font-semibold">{t(`status.${status}`)}</h2>
+
+                {/* Même déplacement, au clavier et au doigt. */}
+                <span className="flex opacity-0 transition group-hover/col:opacity-100 focus-within:opacity-100">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs px-1"
+                    disabled={index === 0}
+                    aria-label={t('kanban.moveLeft')}
+                    onClick={() => shift(status, -1)}
+                  >
+                    ◀
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs px-1"
+                    disabled={index === order.length - 1}
+                    aria-label={t('kanban.moveRight')}
+                    onClick={() => shift(status, 1)}
+                  >
+                    ▶
+                  </button>
+                </span>
                 <span className="badge badge-sm">{items.length}</span>
               </header>
 

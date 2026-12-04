@@ -12,7 +12,17 @@
  * Chaque écriture ajoute aussi une "opération" dans l'outbox (la file
  * d'attente), qui sera rejouée sur le serveur à la prochaine synchronisation.
  */
-import type { Person, Priority, Project, Stats, Tag, Task, TaskSort, TaskStatus } from '../api'
+import type {
+  Attachment,
+  Person,
+  Priority,
+  Project,
+  Stats,
+  Tag,
+  Task,
+  TaskSort,
+  TaskStatus
+} from '../api'
 import { newOpId, type LocalState, type Op, type StoredTask } from './state'
 
 export interface QueryInput {
@@ -55,6 +65,7 @@ export function toApiTask(state: LocalState, t: StoredTask): Task {
     parentId: t.parentId,
     assigneeId: t.assigneeId,
     assignee: state.people.find((p) => p.id === t.assigneeId) ?? null,
+    attachments: t.attachments ?? [],
     title: t.title,
     notes: t.notes,
     status: t.status,
@@ -310,6 +321,7 @@ export function createTask(
     projectId?: number | null
     parentId?: number | null
     assigneeId?: number | null
+    attachments?: Attachment[]
     priority?: Priority
     status?: TaskStatus
     dueAt?: string | null
@@ -325,6 +337,7 @@ export function createTask(
     projectId: input.projectId ?? null,
     parentId: input.parentId ?? null,
     assigneeId: input.assigneeId ?? null,
+    attachments: input.attachments ?? [],
     title: input.title.trim(),
     notes: input.notes?.trim() ? input.notes : null,
     status,
@@ -360,6 +373,7 @@ export function updateTask(
     else if (typeof patch.projectId === 'number') next.projectId = patch.projectId
     if (patch.clearAssignee) next.assigneeId = null
     else if (typeof patch.assigneeId === 'number') next.assigneeId = patch.assigneeId
+    if (Array.isArray(patch.attachments)) next.attachments = patch.attachments as Attachment[]
     if (patch.clearDueAt) next.dueAt = null
     else if (typeof patch.dueAt === 'string') next.dueAt = patch.dueAt
     if (typeof patch.status === 'string') {
