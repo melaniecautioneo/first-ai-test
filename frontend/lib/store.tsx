@@ -22,6 +22,7 @@ import React, {
 } from 'react'
 import {
   SYNC_ENABLED,
+  type Person,
   type Priority,
   type Project,
   type Stats,
@@ -45,6 +46,7 @@ export interface Filters {
   statuses: TaskStatus[]
   priorities: Priority[]
   tagIds: number[]
+  assigneeIds: number[]
   overdueOnly: boolean
   sort: TaskSort
 }
@@ -55,6 +57,7 @@ export const EMPTY_FILTERS: Filters = {
   statuses: [],
   priorities: [],
   tagIds: [],
+  assigneeIds: [],
   overdueOnly: false,
   sort: 'MANUAL'
 }
@@ -65,6 +68,7 @@ export function countActiveFilters(f: Filters): number {
     (f.statuses.length ? 1 : 0) +
     (f.priorities.length ? 1 : 0) +
     (f.tagIds.length ? 1 : 0) +
+    (f.assigneeIds.length ? 1 : 0) +
     (f.overdueOnly ? 1 : 0)
   )
 }
@@ -80,6 +84,9 @@ export interface SyncInfo {
 interface TodoContextValue {
   projects: Project[]
   tags: Tag[]
+  people: Person[]
+  /** Toutes les tâches racines, sans filtre — utilisé par le kanban. */
+  allTasks: Task[]
   tasks: Task[]
   stats: Stats | null
   filters: Filters
@@ -101,6 +108,9 @@ interface TodoContextValue {
   deleteProject: (id: number) => Promise<void>
   createTag: (name: string, color: string) => Promise<Tag | null>
   deleteTag: (id: number) => Promise<void>
+  createPerson: (input: { name: string; color?: string }) => Promise<Person | null>
+  updatePerson: (id: number, patch: Record<string, unknown>) => Promise<void>
+  deletePerson: (id: number) => Promise<void>
   /** Efface les données du navigateur et recharge le jeu de démonstration. */
   resetLocalData: () => void
 }
@@ -256,9 +266,38 @@ export function TodoProvider({
       filtersState.statuses,
       filtersState.priorities,
       filtersState.tagIds,
+      filtersState.assigneeIds,
       filtersState.overdueOnly,
       filtersState.sort
     ]
+  )
+
+  // Le kanban affiche TOUTES les colonnes : il ne doit pas subir le filtre
+  // de statut, sinon des colonnes disparaîtraient.
+  const allTasks = useMemo(
+    () =>
+      state
+        ? engine.queryTasks(state, {
+            ...filtersState,
+            search: debouncedSearch,
+            statuses: [],
+            sort: 'MANUAL'
+          })
+        : [],
+    [
+      state,
+      debouncedSearch,
+      filtersState.projectId,
+      filtersState.priorities,
+      filtersState.tagIds,
+      filtersState.assigneeIds,
+      filtersState.overdueOnly
+    ]
+  )
+
+  const people = useMemo(
+    () => (state ? [...state.people].sort((a, b) => a.position - b.position) : []),
+    [state]
   )
 
   const stats = useMemo(
@@ -269,6 +308,8 @@ export function TodoProvider({
   const value: TodoContextValue = {
     projects,
     tags,
+    people,
+    allTasks,
     tasks,
     stats,
     filters: filtersState,
@@ -333,6 +374,21 @@ export function TodoProvider({
     },
     deleteTag: async (id) => {
       mutate((s) => engine.deleteTag(s, id))
+    },
+    createPerson: async (input) => {
+      let created: Person | null = null
+      mutate((s) => {
+        const r = engine.createPerson(s, input)
+        created = r.person
+        return r.state
+      })
+      return created
+    },
+    updatePerson: async (id, patch) => {
+      mutate((s) => engine.updatePerson(s, id, patch))
+    },
+    deletePerson: async (id) => {
+      mutate((s) => engine.deletePerson(s, id))
     },
     resetLocalData: () => {
       const fresh = demoState()

@@ -1,6 +1,5 @@
 import { Stats } from '../../components/Stats'
-import { TaskList } from '../../components/TaskList'
-import { Toolbar } from '../../components/Toolbar'
+import { Workspace } from '../../components/Workspace'
 import { useTodos } from '../../lib/store'
 
 /** Page d'accueil : toutes les tâches, tous projets confondus. */
@@ -9,8 +8,7 @@ export default function Page() {
   return (
     <>
       <Stats />
-      <Toolbar projectId={filters.projectId} />
-      <TaskList />
+      <Workspace projectId={filters.projectId} />
     </>
   )
 }

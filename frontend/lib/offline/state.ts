@@ -9,16 +9,17 @@
  * Avantages : l'app démarre instantanément, fonctionne dans le métro, et peut
  * être hébergée sur GitHub Pages (qui ne sait servir que des fichiers).
  */
-import type { Priority, Project, Tag, TaskStatus } from '../api'
+import type { Person, Priority, Project, Tag, TaskStatus } from '../api'
 
-export const STORAGE_KEY = 'todo.state.v1'
-export const STATE_VERSION = 1
+export const STORAGE_KEY = 'todo.state.v2'
+export const STATE_VERSION = 2
 
 /** Une tâche telle qu'elle est stockée (à plat, avec des ids d'étiquettes). */
 export interface StoredTask {
   id: number
   projectId: number | null
   parentId: number | null
+  assigneeId: number | null
   title: string
   notes: string | null
   status: TaskStatus
@@ -41,6 +42,9 @@ export interface Op {
     | 'project.create'
     | 'project.update'
     | 'project.delete'
+    | 'person.create'
+    | 'person.update'
+    | 'person.delete'
     | 'tag.create'
     | 'tag.delete'
     | 'task.create'
@@ -55,6 +59,7 @@ export interface LocalState {
   version: number
   projects: Project[]
   tags: Tag[]
+  people: Person[]
   tasks: StoredTask[]
   outbox: Op[]
   /** Compteur d'ids locaux : -1, -2, -3… (le serveur, lui, utilise du positif). */
@@ -66,6 +71,7 @@ export const EMPTY_STATE: LocalState = {
   version: STATE_VERSION,
   projects: [],
   tags: [],
+  people: [],
   tasks: [],
   outbox: [],
   nextLocalId: -1,
@@ -130,6 +136,12 @@ export function demoState(): LocalState {
     { id: -3, name: 'Apprentissage', color: '#f59e0b', emoji: '📚', archived: false, taskCount: 0, doneCount: 0 }
   ]
 
+  const people: Person[] = [
+    { id: -31, name: 'Alex', color: '#570df8', archived: false, position: 0 },
+    { id: -32, name: 'Sam', color: '#22c55e', archived: false, position: 1 },
+    { id: -33, name: 'Camille', color: '#f59e0b', archived: false, position: 2 }
+  ]
+
   const tags: Tag[] = [
     { id: -4, name: 'urgent', color: '#ef4444' },
     { id: -5, name: 'réunion', color: '#3b82f6' },
@@ -140,12 +152,12 @@ export function demoState(): LocalState {
   const raw: [string, number, TaskStatus, Priority, number | null, number[]][] = [
     ['Préparer la revue de sprint', -1, 'IN_PROGRESS', 'HIGH', 1, [-5]],
     ['Répondre aux e-mails clients', -1, 'TODO', 'URGENT', 0, [-4]],
-    ['Mettre à jour la documentation API', -1, 'TODO', 'MEDIUM', 5, []],
+    ['Mettre à jour la documentation API', -1, 'SPEC', 'MEDIUM', 5, []],
     ['Corriger le bug de connexion', -1, 'DONE', 'URGENT', -2, [-4]],
-    ['Faire les courses', -2, 'TODO', 'LOW', 2, [-7]],
-    ['Réserver le billet de train', -2, 'TODO', 'MEDIUM', -1, []],
+    ['Faire les courses', -2, 'READY', 'LOW', 2, [-7]],
+    ['Réserver le billet de train', -2, 'BLOCKED', 'MEDIUM', -1, []],
     ['Appeler le garage', -2, 'DONE', 'LOW', -3, []],
-    ['Finir le chapitre sur GraphQL', -3, 'IN_PROGRESS', 'MEDIUM', 3, [-6]],
+    ['Finir le chapitre sur GraphQL', -3, 'REVIEW', 'MEDIUM', 3, [-6]],
     ['Exercices Rust : ownership', -3, 'TODO', 'HIGH', 7, [-6]]
   ]
 
@@ -154,6 +166,7 @@ export function demoState(): LocalState {
     id: id--,
     projectId,
     parentId: null,
+    assigneeId: people[i % people.length].id,
     title,
     notes: null,
     status,
@@ -172,6 +185,7 @@ export function demoState(): LocalState {
       id: id--,
       projectId: -1,
       parentId: parent,
+      assigneeId: null,
       title,
       notes: null,
       status: 'TODO',
@@ -189,6 +203,7 @@ export function demoState(): LocalState {
     ...EMPTY_STATE,
     projects,
     tags,
+    people,
     tasks,
     nextLocalId: id,
     // Le jeu de démo n'est PAS envoyé au serveur : l'outbox reste vide.

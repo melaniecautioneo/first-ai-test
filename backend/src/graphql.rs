@@ -104,6 +104,22 @@ impl Task {
     async fn parent_id(&self) -> Option<i64> {
         self.parent_id
     }
+    async fn assignee_id(&self) -> Option<i64> {
+        self.assignee_id
+    }
+
+    /// La personne en charge de la tâche.
+    async fn assignee(&self, ctx: &Context<'_>) -> Result<Option<Person>> {
+        let Some(pid) = self.assignee_id else {
+            return Ok(None);
+        };
+        Ok(
+            sqlx::query_as::<_, Person>("SELECT * FROM people WHERE id = ?")
+                .bind(pid)
+                .fetch_optional(db(ctx))
+                .await?,
+        )
+    }
     async fn project_id(&self) -> Option<i64> {
         self.project_id
     }
@@ -188,6 +204,20 @@ impl QueryRoot {
         )
     }
 
+    /// L'équipe : les personnes à qui l'on peut confier une tâche.
+    async fn people(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(default = false)] include_archived: bool,
+    ) -> Result<Vec<Person>> {
+        let sql = if include_archived {
+            "SELECT * FROM people ORDER BY position, name COLLATE NOCASE"
+        } else {
+            "SELECT * FROM people WHERE archived = 0 ORDER BY position, name COLLATE NOCASE"
+        };
+        Ok(sqlx::query_as::<_, Person>(sql).fetch_all(db(ctx)).await?)
+    }
+
     async fn task(&self, ctx: &Context<'_>, id: i64) -> Result<Option<Task>> {
         Ok(
             sqlx::query_as::<_, Task>("SELECT * FROM tasks WHERE id = ?")
@@ -233,6 +263,16 @@ impl QueryRoot {
             let mut sep = qb.separated(", ");
             for s in st {
                 sep.push_bind(*s);
+            }
+            qb.push(")");
+        }
+        if f.unassigned {
+            qb.push(" AND t.assignee_id IS NULL");
+        } else if let Some(ids) = f.assignee_ids.as_ref().filter(|v| !v.is_empty()) {
+            qb.push(" AND t.assignee_id IN (");
+            let mut sep = qb.separated(", ");
+            for id in ids {
+                sep.push_bind(*id);
             }
             qb.push(")");
         }
@@ -296,6 +336,10 @@ impl QueryRoot {
             .build_query_scalar()
             .fetch_one(pool)
             .await?;
+        let blocked: i64 = counter("t.status = 'blocked'")
+            .build_query_scalar()
+            .fetch_one(pool)
+            .await?;
         let done: i64 = counter("t.status = 'done'")
             .build_query_scalar()
             .fetch_one(pool)
@@ -319,6 +363,7 @@ impl QueryRoot {
             total,
             todo,
             in_progress,
+            blocked,
             done,
             overdue,
             due_today,
@@ -443,6 +488,82 @@ impl MutationRoot {
         Ok(res.rows_affected() > 0)
     }
 
+    // ---- Personnes --------------------------------------------------------
+
+    async fn create_person(&self, ctx: &Context<'_>, input: PersonInput) -> Result<Person> {
+        let pool = db(ctx);
+        let name = input.name.trim();
+        if name.is_empty() {
+            return Err(async_graphql::Error::new("le nom est obligatoire"));
+        }
+        let next_pos: f64 =
+            sqlx::query_scalar("SELECT CAST(IFNULL(MAX(position), -1) + 1 AS REAL) FROM people")
+                .fetch_one(pool)
+                .await?;
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO people (name, color, position, created_at)
+             VALUES (?, ?, ?, ?) RETURNING id",
+        )
+        .bind(name)
+        .bind(input.color.unwrap_or_else(|| "#570df8".into()))
+        .bind(next_pos)
+        .bind(Utc::now())
+        .fetch_one(pool)
+        .await?;
+
+        Ok(
+            sqlx::query_as::<_, Person>("SELECT * FROM people WHERE id = ?")
+                .bind(id)
+                .fetch_one(pool)
+                .await?,
+        )
+    }
+
+    async fn update_person(
+        &self,
+        ctx: &Context<'_>,
+        id: i64,
+        patch: PersonPatch,
+    ) -> Result<Person> {
+        let pool = db(ctx);
+        if let Some(n) = patch.name {
+            sqlx::query("UPDATE people SET name = ? WHERE id = ?")
+                .bind(n.trim())
+                .bind(id)
+                .execute(pool)
+                .await?;
+        }
+        if let Some(c) = patch.color {
+            sqlx::query("UPDATE people SET color = ? WHERE id = ?")
+                .bind(c)
+                .bind(id)
+                .execute(pool)
+                .await?;
+        }
+        if let Some(a) = patch.archived {
+            sqlx::query("UPDATE people SET archived = ? WHERE id = ?")
+                .bind(a)
+                .bind(id)
+                .execute(pool)
+                .await?;
+        }
+        sqlx::query_as::<_, Person>("SELECT * FROM people WHERE id = ?")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?
+            .ok_or_else(|| async_graphql::Error::new(format!("personne {id} introuvable")))
+    }
+
+    /// Supprime une personne. Ses tâches ne sont PAS supprimées : elles
+    /// repassent simplement en « non assignée » (ON DELETE SET NULL).
+    async fn delete_person(&self, ctx: &Context<'_>, id: i64) -> Result<bool> {
+        let res = sqlx::query("DELETE FROM people WHERE id = ?")
+            .bind(id)
+            .execute(db(ctx))
+            .await?;
+        Ok(res.rows_affected() > 0)
+    }
+
     // ---- Étiquettes -------------------------------------------------------
 
     async fn create_tag(
@@ -498,12 +619,13 @@ impl MutationRoot {
         .await?;
 
         let id: i64 = sqlx::query_scalar(
-            "INSERT INTO tasks (project_id, parent_id, title, notes, status, priority, due_at,
-                                position, created_at, updated_at, completed_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            "INSERT INTO tasks (project_id, parent_id, assignee_id, title, notes, status, priority,
+                                due_at, position, created_at, updated_at, completed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(input.project_id)
         .bind(input.parent_id)
+        .bind(input.assignee_id)
         .bind(title)
         .bind(input.notes.as_deref())
         .bind(status)
@@ -571,6 +693,18 @@ impl MutationRoot {
         } else if let Some(pid) = patch.project_id {
             sqlx::query("UPDATE tasks SET project_id = ? WHERE id = ?")
                 .bind(pid)
+                .bind(id)
+                .execute(pool)
+                .await?;
+        }
+        if patch.clear_assignee {
+            sqlx::query("UPDATE tasks SET assignee_id = NULL WHERE id = ?")
+                .bind(id)
+                .execute(pool)
+                .await?;
+        } else if let Some(aid) = patch.assignee_id {
+            sqlx::query("UPDATE tasks SET assignee_id = ? WHERE id = ?")
+                .bind(aid)
                 .bind(id)
                 .execute(pool)
                 .await?;

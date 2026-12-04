@@ -29,6 +29,14 @@ export function Stats() {
       onClick: byStatus('IN_PROGRESS')
     },
     {
+      key: 'blocked',
+      value: stats.blocked,
+      cls: 'text-warning',
+      on: onlyStatus('BLOCKED'),
+      onClick: byStatus('BLOCKED'),
+      hideIfZero: true
+    },
+    {
       key: 'dueToday',
       value: stats.dueToday,
       cls: 'text-warning',

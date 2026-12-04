@@ -46,7 +46,20 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
 // Types (miroir du schéma Rust)
 // ---------------------------------------------------------------------------
 
-export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE'
+/**
+ * Étapes du suivi, dans l'ordre du kanban.
+ * Doivent rester synchronisées avec l'enum `TaskStatus` côté Rust.
+ */
+export const STATUS_ORDER = [
+  'TODO',
+  'SPEC',
+  'READY',
+  'IN_PROGRESS',
+  'BLOCKED',
+  'REVIEW',
+  'DONE'
+] as const
+export type TaskStatus = (typeof STATUS_ORDER)[number]
 export type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
 export type TaskSort =
   | 'MANUAL'
@@ -63,6 +76,15 @@ export interface Tag {
   color: string
 }
 
+/** Un membre de l'équipe, à qui on peut confier une tâche. */
+export interface Person {
+  id: number
+  name: string
+  color: string
+  archived: boolean
+  position: number
+}
+
 export interface Project {
   id: number
   name: string
@@ -77,6 +99,8 @@ export interface Task {
   id: number
   projectId: number | null
   parentId: number | null
+  assigneeId: number | null
+  assignee: Person | null
   title: string
   notes: string | null
   status: TaskStatus
@@ -99,6 +123,7 @@ export interface Stats {
   total: number
   todo: number
   inProgress: number
+  blocked: number
   done: number
   overdue: number
   dueToday: number
@@ -110,6 +135,8 @@ export interface TaskFilter {
   status?: TaskStatus[] | null
   priority?: Priority[] | null
   tagIds?: number[] | null
+  assigneeIds?: number[] | null
+  unassigned?: boolean
   search?: string | null
   overdueOnly?: boolean
   rootsOnly?: boolean
@@ -120,10 +147,14 @@ export interface TaskFilter {
 // ---------------------------------------------------------------------------
 
 const TASK_FIELDS = `
-  id projectId parentId title notes status priority dueAt overdue createdAt completedAt
+  id projectId parentId assigneeId title notes status priority dueAt overdue
+  createdAt completedAt
+  assignee { id name color archived position }
   tags { id name color }
   subtasks { id title status }
 `
+
+const PERSON_FIELDS = `id name color archived position`
 
 const PROJECT_FIELDS = `id name color emoji archived taskCount doneCount`
 
@@ -133,10 +164,12 @@ export const api = {
     gql<{
       projects: Project[]
       tags: Tag[]
+      people: Person[]
       tasks: {
         id: number
         projectId: number | null
         parentId: number | null
+        assigneeId: number | null
         title: string
         notes: string | null
         status: TaskStatus
@@ -152,8 +185,9 @@ export const api = {
       `query Pull {
          projects(includeArchived: true) { ${PROJECT_FIELDS} }
          tags { id name color }
+         people(includeArchived: true) { ${PERSON_FIELDS} }
          tasks(filter: { rootsOnly: false }, sort: MANUAL, limit: 1000) {
-           id projectId parentId title notes status priority dueAt position
+           id projectId parentId assigneeId title notes status priority dueAt position
            createdAt updatedAt completedAt
            tags { id }
          }
@@ -161,13 +195,14 @@ export const api = {
     ),
 
   bootstrap: (filter: TaskFilter, sort: TaskSort) =>
-    gql<{ projects: Project[]; tags: Tag[]; tasks: Task[]; stats: Stats }>(
+    gql<{ projects: Project[]; tags: Tag[]; people: Person[]; tasks: Task[]; stats: Stats }>(
       `query Bootstrap($filter: TaskFilter, $sort: TaskSort!, $statsProject: Int) {
          projects { ${PROJECT_FIELDS} }
          tags { id name color }
+         people { ${PERSON_FIELDS} }
          tasks(filter: $filter, sort: $sort) { ${TASK_FIELDS} }
          stats(projectId: $statsProject) {
-           total todo inProgress done overdue dueToday completedThisWeek
+           total todo inProgress blocked done overdue dueToday completedThisWeek
          }
        }`,
       { filter, sort, statsProject: filter.projectId ?? null }
@@ -178,7 +213,7 @@ export const api = {
       `query Tasks($filter: TaskFilter, $sort: TaskSort!, $statsProject: Int) {
          tasks(filter: $filter, sort: $sort) { ${TASK_FIELDS} }
          stats(projectId: $statsProject) {
-           total todo inProgress done overdue dueToday completedThisWeek
+           total todo inProgress blocked done overdue dueToday completedThisWeek
          }
        }`,
       { filter, sort, statsProject: filter.projectId ?? null }
@@ -234,6 +269,29 @@ export const api = {
 
   deleteProject: (id: number) =>
     gql<{ deleteProject: boolean }>(`mutation DelProject($id: Int!) { deleteProject(id: $id) }`, {
+      id
+    }),
+
+  people: () => gql<{ people: Person[] }>(`query { people { ${PERSON_FIELDS} } }`),
+
+  createPerson: (input: { name: string; color?: string }) =>
+    gql<{ createPerson: Person }>(
+      `mutation NewPerson($input: PersonInput!) {
+         createPerson(input: $input) { ${PERSON_FIELDS} }
+       }`,
+      { input }
+    ),
+
+  updatePerson: (id: number, patch: Record<string, unknown>) =>
+    gql<{ updatePerson: Person }>(
+      `mutation EditPerson($id: Int!, $patch: PersonPatch!) {
+         updatePerson(id: $id, patch: $patch) { ${PERSON_FIELDS} }
+       }`,
+      { id, patch }
+    ),
+
+  deletePerson: (id: number) =>
+    gql<{ deletePerson: boolean }>(`mutation DelPerson($id: Int!) { deletePerson(id: $id) }`, {
       id
     }),
 

@@ -17,7 +17,15 @@
  * modification faite par l'utilisateur pendant l'appel réseau serait écrasée
  * par un état figé au début de la synchro.
  */
-import { api, API_URL, GraphQLError, SYNC_ENABLED, type Project, type Tag } from '../api'
+import {
+  api,
+  API_URL,
+  GraphQLError,
+  SYNC_ENABLED,
+  type Person,
+  type Project,
+  type Tag
+} from '../api'
 import type { LocalState, Op, StoredTask } from './state'
 
 export type SyncStatus = 'disabled' | 'offline' | 'syncing' | 'synced' | 'error'
@@ -29,6 +37,7 @@ interface ServerTask {
   id: number
   projectId: number | null
   parentId: number | null
+  assigneeId: number | null
   title: string
   notes: string | null
   status: StoredTask['status']
@@ -44,6 +53,7 @@ interface ServerTask {
 interface PullData {
   projects: Project[]
   tags: Tag[]
+  people: Person[]
   tasks: ServerTask[]
 }
 
@@ -103,6 +113,8 @@ function mapPayload(m: IdMap, payload: Record<string, unknown>): Record<string, 
   const out: Record<string, unknown> = { ...payload }
   if ('projectId' in out && typeof out.projectId === 'number') out.projectId = mapId(m, out.projectId)
   if ('parentId' in out && typeof out.parentId === 'number') out.parentId = mapId(m, out.parentId)
+  if ('assigneeId' in out && typeof out.assigneeId === 'number')
+    out.assigneeId = mapId(m, out.assigneeId)
   if (Array.isArray(out.tagIds)) out.tagIds = (out.tagIds as number[]).map((id) => mapId(m, id))
   return out
 }
@@ -126,6 +138,19 @@ async function replay(op: Op, m: IdMap): Promise<void> {
     case 'project.delete':
       if (unknown) return
       await api.deleteProject(serverId!)
+      return
+    case 'person.create': {
+      const r = await api.createPerson(payload as { name: string; color?: string })
+      m.set(op.entityId, r.createPerson.id)
+      return
+    }
+    case 'person.update':
+      if (unknown) return
+      await api.updatePerson(serverId!, payload)
+      return
+    case 'person.delete':
+      if (unknown) return
+      await api.deletePerson(serverId!)
       return
     case 'tag.create': {
       const r = await api.createTag(String(payload.name), String(payload.color ?? '#64748b'))
@@ -164,11 +189,13 @@ export function remapState(state: LocalState, m: IdMap): LocalState {
     ...state,
     projects: state.projects.map((p) => ({ ...p, id: id(p.id) as number })),
     tags: state.tags.map((g) => ({ ...g, id: id(g.id) as number })),
+    people: state.people.map((p) => ({ ...p, id: id(p.id) as number })),
     tasks: state.tasks.map((t) => ({
       ...t,
       id: id(t.id) as number,
       projectId: id(t.projectId),
       parentId: id(t.parentId),
+      assigneeId: id(t.assigneeId),
       tagIds: t.tagIds.map((x) => id(x) as number)
     })),
     outbox: state.outbox.map((op) => ({
@@ -197,6 +224,7 @@ export function applyOutcome(state: LocalState, outcome: SyncOutcome): LocalStat
       id: t.id,
       projectId: t.projectId,
       parentId: t.parentId,
+      assigneeId: t.assigneeId,
       title: t.title,
       notes: t.notes,
       status: t.status,
@@ -212,6 +240,7 @@ export function applyOutcome(state: LocalState, outcome: SyncOutcome): LocalStat
       ...remapped,
       projects: outcome.pulled.projects,
       tags: outcome.pulled.tags,
+      people: outcome.pulled.people,
       tasks,
       outbox: [],
       lastSyncAt: new Date().toISOString()

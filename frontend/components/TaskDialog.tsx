@@ -14,7 +14,7 @@ import type { Priority, Task, TaskStatus } from '../lib/api'
 import { fromDateInput, fullDate, toDateInput } from '../lib/dates'
 import { parseQuickAdd } from '../lib/quickAdd'
 import { useTodos } from '../lib/store'
-import { DueDate, PRIORITIES, PriorityDot, STATUSES, TagPill } from './ui'
+import { DueDate, PersonAvatar, PRIORITIES, PriorityDot, STATUSES, TagPill } from './ui'
 
 export function TaskDialog({
   task,
@@ -27,7 +27,7 @@ export function TaskDialog({
   onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
-  const { createTask, updateTask, deleteTask, toggleTask, createTag, tags, projects, busy } =
+  const { createTask, updateTask, deleteTask, toggleTask, createTag, tags, projects, people, busy } =
     useTodos()
   const titleRef = useRef<HTMLInputElement>(null)
   const editing = Boolean(task)
@@ -38,6 +38,9 @@ export function TaskDialog({
   const [priority, setPriority] = useState<Priority>(task?.priority ?? 'MEDIUM')
   const [project, setProject] = useState<string>(
     task?.projectId != null ? String(task.projectId) : projectId != null ? String(projectId) : ''
+  )
+  const [assignee, setAssignee] = useState<string>(
+    task?.assigneeId != null ? String(task.assigneeId) : ''
   )
   const [due, setDue] = useState(toDateInput(task?.dueAt ?? null))
   const [tagIds, setTagIds] = useState<number[]>(task?.tags.map((g) => g.id) ?? [])
@@ -71,6 +74,7 @@ export function TaskDialog({
   }, [onClose])
 
   const selectedProject = projects.find((p) => String(p.id) === project)
+  const selectedPerson = people.find((p) => String(p.id) === assignee)
   const chosenTags = tags.filter((g) => tagIds.includes(g.id))
   const dueIso = due ? fromDateInput(due) : null
   const overdue = Boolean(dueIso && status !== 'DONE' && new Date(dueIso).getTime() < Date.now())
@@ -100,6 +104,8 @@ export function TaskDialog({
         clearDueAt: !due,
         projectId: project ? Number(project) : null,
         clearProject: !project,
+        assigneeId: assignee ? Number(assignee) : null,
+        clearAssignee: !assignee,
         tagIds: ids
       })
     } else {
@@ -107,6 +113,7 @@ export function TaskDialog({
         title: effectiveTitle,
         notes: notes || null,
         projectId: project ? Number(project) : null,
+        assigneeId: assignee ? Number(assignee) : null,
         status,
         priority,
         dueAt: dueIso,
@@ -229,6 +236,22 @@ export function TaskDialog({
                 onChange={(e) => setDue(e.target.value)}
               />
             </label>
+
+            <label className="form-control sm:col-span-2">
+              <span className="label-text text-xs opacity-70">{t('people.assignee')}</span>
+              <select
+                className="select select-sm w-full"
+                value={assignee}
+                onChange={(e) => setAssignee(e.target.value)}
+              >
+                <option value="">{t('people.unassigned')}</option>
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           <div>
@@ -331,6 +354,12 @@ export function TaskDialog({
                   )}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs opacity-70">
+                  {selectedPerson && (
+                    <span className="flex items-center gap-1">
+                      <PersonAvatar person={selectedPerson} size="xs" />
+                      {selectedPerson.name}
+                    </span>
+                  )}
                   <PriorityDot priority={priority} />
                   {status === 'IN_PROGRESS' && (
                     <span className="font-medium text-primary">▶ {t('status.IN_PROGRESS')}</span>

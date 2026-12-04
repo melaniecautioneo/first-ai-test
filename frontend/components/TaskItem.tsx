@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import type { Task } from '../lib/api'
 import { href } from '../lib/links'
 import { useTodos } from '../lib/store'
-import { DueDate, PriorityDot, TagPill } from './ui'
+import { DueDate, PersonAvatar, PriorityDot, STATUS_ACCENT, TagPill } from './ui'
 
 export function TaskItem({ task, onEdit }: { task: Task; onEdit: (t: Task) => void }) {
   const { t } = useTranslation()
@@ -69,10 +69,21 @@ export function TaskItem({ task, onEdit }: { task: Task; onEdit: (t: Task) => vo
 
           {/* Niveau 2 : la ligne méta, discrète */}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs opacity-70 sm:col-span-2">
+            {task.assignee && (
+              <span className="flex items-center gap-1">
+                <PersonAvatar person={task.assignee} size="xs" />
+                <span>{task.assignee.name}</span>
+              </span>
+            )}
             <PriorityDot priority={task.priority} />
 
-            {running && (
-              <span className="font-medium text-primary">▶ {t('status.IN_PROGRESS')}</span>
+            {/* L'étape n'est affichée que si elle apporte une information :
+                « à planifier » et « mis en ligne » se lisent déjà sur la case. */}
+            {task.status !== 'TODO' && task.status !== 'DONE' && (
+              <span className="flex items-center gap-1 font-medium">
+                <span className={`h-2 w-2 rounded-full ${STATUS_ACCENT[task.status]}`} />
+                {t(`status.${task.status}`)}
+              </span>
             )}
 
             {project && (

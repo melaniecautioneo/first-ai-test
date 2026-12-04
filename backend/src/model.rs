@@ -12,13 +12,44 @@ use serde::{Deserialize, Serialize};
 // Énumérations
 // ---------------------------------------------------------------------------
 
-/// Statut d'une tâche. Stocké en TEXT ('todo'), exposé en GraphQL (TODO).
+/// Étapes du suivi de projet, dans l'ordre du tableau kanban.
+/// Stocké en TEXT ('in_progress'), exposé en GraphQL (IN_PROGRESS).
+///
+/// Pour adapter le workflow : ajoutez une variante ici, puis la traduction
+/// dans `locales/fr.json` et `locales/en.json` (clé `status.*`). Le reste
+/// de l'application — filtres, kanban, statistiques — suit tout seul.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Enum, sqlx::Type, Serialize, Deserialize)]
 #[sqlx(rename_all = "snake_case")]
 pub enum TaskStatus {
+    /// À planifier (sortie de la boîte à idées).
     Todo,
+    /// Spécification à écrire.
+    Spec,
+    /// Spec prête, prêt à être développé.
+    Ready,
+    /// En cours de réalisation.
     InProgress,
+    /// En attente d'un tiers (assureur, partenaire, validation…).
+    Blocked,
+    /// En recette / à tester.
+    Review,
+    /// Mis en ligne.
     Done,
+}
+
+impl TaskStatus {
+    /// Ordre d'affichage des colonnes du kanban.
+    pub fn board_order() -> [TaskStatus; 7] {
+        [
+            TaskStatus::Todo,
+            TaskStatus::Spec,
+            TaskStatus::Ready,
+            TaskStatus::InProgress,
+            TaskStatus::Blocked,
+            TaskStatus::Review,
+            TaskStatus::Done,
+        ]
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Enum, sqlx::Type, Serialize, Deserialize)]
@@ -76,6 +107,16 @@ pub struct Project {
     pub created_at: DateTime<Utc>,
 }
 
+/// Une personne à qui l'on peut confier une tâche (membre de l'équipe).
+#[derive(Debug, Clone, SimpleObject, sqlx::FromRow)]
+pub struct Person {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub archived: bool,
+    pub position: f64,
+}
+
 #[derive(Debug, Clone, SimpleObject, sqlx::FromRow)]
 pub struct Tag {
     pub id: i64,
@@ -88,6 +129,7 @@ pub struct Task {
     pub id: i64,
     pub project_id: Option<i64>,
     pub parent_id: Option<i64>,
+    pub assignee_id: Option<i64>,
     pub title: String,
     pub notes: Option<String>,
     pub status: TaskStatus,
@@ -105,6 +147,7 @@ pub struct Stats {
     pub total: i64,
     pub todo: i64,
     pub in_progress: i64,
+    pub blocked: i64,
     pub done: i64,
     pub overdue: i64,
     pub due_today: i64,
@@ -114,6 +157,19 @@ pub struct Stats {
 // ---------------------------------------------------------------------------
 // Entrées (arguments de mutations)
 // ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, InputObject)]
+pub struct PersonInput {
+    pub name: String,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, InputObject)]
+pub struct PersonPatch {
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub archived: Option<bool>,
+}
 
 #[derive(Debug, Clone, InputObject)]
 pub struct ProjectInput {
@@ -136,6 +192,7 @@ pub struct TaskInput {
     pub notes: Option<String>,
     pub project_id: Option<i64>,
     pub parent_id: Option<i64>,
+    pub assignee_id: Option<i64>,
     pub priority: Option<Priority>,
     pub status: Option<TaskStatus>,
     pub due_at: Option<DateTime<Utc>>,
@@ -153,12 +210,15 @@ pub struct TaskPatch {
     pub priority: Option<Priority>,
     pub status: Option<TaskStatus>,
     pub due_at: Option<DateTime<Utc>>,
+    pub assignee_id: Option<i64>,
     /// Position manuelle (utilisée par la synchronisation hors ligne).
     pub position: Option<f64>,
     #[graphql(default)]
     pub clear_due_at: bool,
     #[graphql(default)]
     pub clear_project: bool,
+    #[graphql(default)]
+    pub clear_assignee: bool,
     pub tag_ids: Option<Vec<i64>>,
 }
 
@@ -171,6 +231,10 @@ pub struct TaskFilter {
     pub status: Option<Vec<TaskStatus>>,
     pub priority: Option<Vec<Priority>>,
     pub tag_ids: Option<Vec<i64>>,
+    pub assignee_ids: Option<Vec<i64>>,
+    /// `true` = uniquement les tâches sans personne assignée.
+    #[graphql(default)]
+    pub unassigned: bool,
     /// Recherche plein texte simple sur le titre et les notes.
     pub search: Option<String>,
     pub due_before: Option<DateTime<Utc>>,

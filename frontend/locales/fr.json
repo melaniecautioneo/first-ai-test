@@ -20,7 +20,8 @@
     "overdue": "En retard",
     "dueToday": "Pour aujourd'hui",
     "completedThisWeek": "Finies cette semaine",
-    "progress": "Avancement"
+    "progress": "Avancement",
+    "blocked": "En attente"
   },
   "task": {
     "newPlaceholder": "Ajouter une tâche… (Entrée pour valider)",
@@ -53,9 +54,13 @@
     "preview": "Aperçu"
   },
   "status": {
-    "TODO": "À faire",
+    "TODO": "À planifier",
+    "SPEC": "Spec à écrire",
+    "READY": "Prêt à développer",
     "IN_PROGRESS": "En cours",
-    "DONE": "Terminée"
+    "BLOCKED": "En attente",
+    "REVIEW": "Recette",
+    "DONE": "Mis en ligne"
   },
   "priority": {
     "LOW": "Basse",
@@ -159,6 +164,28 @@
     "resetConfirm": "Effacer toutes les données de ce navigateur et recharger la démo ?",
     "export": "Exporter (JSON)",
     "import": "Importer (JSON)",
-    "importError": "Fichier invalide."
+    "importError": "Fichier invalide.",
+    "imported": "{{count}} tâche(s) importée(s).",
+    "importConfirm": "Remplacer les données de ce navigateur par le contenu du fichier ? Pensez à exporter d'abord si vous voulez les garder."
+  },
+  "people": {
+    "title": "Équipe",
+    "assignee": "Assigné à",
+    "unassigned": "Non assigné",
+    "new": "Nouveau membre",
+    "name": "Nom",
+    "manage": "Gérer l'équipe",
+    "deleteConfirm": "Retirer « {{name}} » de l'équipe ? Ses tâches deviendront non assignées.",
+    "filter": "Personne"
+  },
+  "kanban": {
+    "title": "Kanban",
+    "list": "Liste",
+    "board": "Kanban",
+    "empty": "Aucune tâche",
+    "move": "Déplacer vers",
+    "count_one": "{{count}} tâche",
+    "count_other": "{{count}} tâches",
+    "hint": "Glissez une carte d'une colonne à l'autre pour changer son étape."
   }
 }

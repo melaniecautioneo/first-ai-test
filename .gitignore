@@ -16,5 +16,12 @@ frontend/*.log
 .DS_Store
 *.swp
 
+# Données internes : exports de la TO DO et fichiers d'import générés.
+# Le dépôt est public — ces fichiers contiennent des liens et des références
+# internes, ils ne doivent jamais y entrer.
+*.pdf
+import-todo-tech.json
+import-*.json
+
 # Build du frontend
 frontend/dist/

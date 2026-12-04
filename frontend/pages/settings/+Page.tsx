@@ -4,7 +4,7 @@ import { API_URL } from '../../lib/api'
 import { LANGUAGES, setLanguage, type LanguageCode } from '../../lib/i18n'
 import { useTodos } from '../../lib/store'
 import { THEMES, useTheme, type Theme } from '../../components/Providers'
-import { TagChip } from '../../components/ui'
+import { PersonAvatar, TagChip } from '../../components/ui'
 
 const TAG_COLORS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#64748b']
 
@@ -12,15 +12,42 @@ const TAG_COLORS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#647
 export default function Page() {
   const { t, i18n } = useTranslation()
   const [theme, setTheme] = useTheme()
-  const { tags, createTag, deleteTag, deleteCompleted, busy, sync, syncNow, resetLocalData } =
-    useTodos()
+  const {
+    tags,
+    createTag,
+    deleteTag,
+    deleteCompleted,
+    busy,
+    sync,
+    syncNow,
+    resetLocalData,
+    people,
+    createPerson,
+    deletePerson
+  } = useTodos()
+  const [personName, setPersonName] = useState('')
+  const [personColor, setPersonColor] = useState(TAG_COLORS[0])
   const [tagName, setTagName] = useState('')
   const [tagColor, setTagColor] = useState(TAG_COLORS[0])
   const [message, setMessage] = useState<string | null>(null)
 
+  /** Recharge un export JSON (sauvegarde ou import initial). */
+  const importJson = async (file: File) => {
+    if (!window.confirm(t('data.importConfirm'))) return
+    try {
+      const text = await file.text()
+      const parsed = JSON.parse(text) as { tasks?: unknown[] }
+      if (!parsed || !Array.isArray(parsed.tasks)) throw new Error('shape')
+      window.localStorage.setItem('todo.state.v2', text)
+      window.location.reload()
+    } catch {
+      setMessage(t('data.importError'))
+    }
+  }
+
   /** Télécharge une sauvegarde JSON des données du navigateur. */
   const exportJson = () => {
-    const raw = window.localStorage.getItem('todo.state.v1') ?? '{}'
+    const raw = window.localStorage.getItem('todo.state.v2') ?? '{}'
     const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url
@@ -63,6 +90,59 @@ export default function Page() {
               </button>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section className="card bg-base-100 shadow-sm">
+        <div className="card-body gap-3 p-4">
+          <h2 className="card-title text-base">👥 {t('people.manage')}</h2>
+          <div className="flex flex-wrap gap-2">
+            {people.length === 0 && <span className="text-sm opacity-60">{t('common.none')}</span>}
+            {people.map((p) => (
+              <span key={p.id} className="flex items-center gap-2 rounded-full bg-base-200 py-1 pr-2 pl-1">
+                <PersonAvatar person={p} size="xs" />
+                <span className="text-sm">{p.name}</span>
+                <button
+                  className="opacity-50 hover:text-error hover:opacity-100"
+                  onClick={() => {
+                    if (window.confirm(t('people.deleteConfirm', { name: p.name })))
+                      void deletePerson(p.id)
+                  }}
+                >
+                  ✕
+                </button>
+              </span>
+            ))}
+          </div>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!personName.trim()) return
+              await createPerson({ name: personName.trim(), color: personColor })
+              setPersonName('')
+            }}
+          >
+            <input
+              className="input input-sm w-48"
+              placeholder={t('people.name')}
+              value={personName}
+              onChange={(e) => setPersonName(e.target.value)}
+            />
+            {TAG_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-label={c}
+                className={`h-5 w-5 rounded-full ${personColor === c ? 'ring-2 ring-base-content ring-offset-2' : ''}`}
+                style={{ backgroundColor: c }}
+                onClick={() => setPersonColor(c)}
+              />
+            ))}
+            <button className="btn btn-primary btn-sm" disabled={busy || !personName.trim()}>
+              {t('people.new')}
+            </button>
+          </form>
         </div>
       </section>
 
@@ -167,6 +247,18 @@ export default function Page() {
             <button className="btn btn-sm" onClick={exportJson}>
               ⬇️ {t('data.export')}
             </button>
+            <label className="btn btn-sm">
+              ⬆️ {t('data.import')}
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) void importJson(f)
+                }}
+              />
+            </label>
             <button
               className="btn btn-outline btn-error btn-sm"
               onClick={() => {

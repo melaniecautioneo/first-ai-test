@@ -58,6 +58,27 @@ pub async fn seed_if_empty(pool: &Db) -> Result<()> {
         project_ids.push(id);
     }
 
+    // Une petite équipe de démonstration.
+    let people = [
+        ("Alex", "#570df8"),
+        ("Sam", "#22c55e"),
+        ("Camille", "#f59e0b"),
+    ];
+    let mut people_ids = Vec::new();
+    for (i, (name, color)) in people.iter().enumerate() {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO people (name, color, position, created_at)
+             VALUES (?, ?, ?, ?) RETURNING id",
+        )
+        .bind(*name)
+        .bind(*color)
+        .bind(i as f64)
+        .bind(now)
+        .fetch_one(pool)
+        .await?;
+        people_ids.push(id);
+    }
+
     let tags = [
         ("urgent", "#ef4444"),
         ("réunion", "#3b82f6"),
@@ -104,7 +125,7 @@ pub async fn seed_if_empty(pool: &Db) -> Result<()> {
         (
             "Mettre à jour la documentation API",
             0,
-            "todo",
+            "spec",
             "medium",
             Some(5),
             &[],
@@ -117,11 +138,11 @@ pub async fn seed_if_empty(pool: &Db) -> Result<()> {
             Some(-2),
             &[0],
         ),
-        ("Faire les courses", 1, "todo", "low", Some(2), &[3]),
+        ("Faire les courses", 1, "ready", "low", Some(2), &[3]),
         (
             "Réserver le billet de train",
             1,
-            "todo",
+            "blocked",
             "medium",
             Some(-1),
             &[],
@@ -130,7 +151,7 @@ pub async fn seed_if_empty(pool: &Db) -> Result<()> {
         (
             "Finir le chapitre sur GraphQL",
             2,
-            "in_progress",
+            "review",
             "medium",
             Some(3),
             &[2],
@@ -162,10 +183,12 @@ pub async fn seed_if_empty(pool: &Db) -> Result<()> {
         };
         let task_id: i64 = sqlx::query_scalar(
             "INSERT INTO tasks
-               (project_id, title, status, priority, due_at, position, created_at, updated_at, completed_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+               (project_id, assignee_id, title, status, priority, due_at, position,
+                created_at, updated_at, completed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(project_ids[*p])
+        .bind(people_ids[i % people_ids.len()])
         .bind(*title)
         .bind(*status)
         .bind(*priority)

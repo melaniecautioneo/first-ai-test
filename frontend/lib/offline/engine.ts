@@ -12,7 +12,7 @@
  * Chaque écriture ajoute aussi une "opération" dans l'outbox (la file
  * d'attente), qui sera rejouée sur le serveur à la prochaine synchronisation.
  */
-import type { Priority, Project, Stats, Tag, Task, TaskSort, TaskStatus } from '../api'
+import type { Person, Priority, Project, Stats, Tag, Task, TaskSort, TaskStatus } from '../api'
 import { newOpId, type LocalState, type Op, type StoredTask } from './state'
 
 export interface QueryInput {
@@ -21,6 +21,7 @@ export interface QueryInput {
   statuses: TaskStatus[]
   priorities: Priority[]
   tagIds: number[]
+  assigneeIds: number[]
   overdueOnly: boolean
   sort: TaskSort
 }
@@ -51,6 +52,8 @@ export function toApiTask(state: LocalState, t: StoredTask): Task {
     id: t.id,
     projectId: t.projectId,
     parentId: t.parentId,
+    assigneeId: t.assigneeId,
+    assignee: state.people.find((p) => p.id === t.assigneeId) ?? null,
     title: t.title,
     notes: t.notes,
     status: t.status,
@@ -94,6 +97,8 @@ export function queryTasks(state: LocalState, q: QueryInput): Task[] {
     if (q.statuses.length && !q.statuses.includes(t.status)) return false
     if (q.priorities.length && !q.priorities.includes(t.priority)) return false
     if (q.tagIds.length && !q.tagIds.some((id) => t.tagIds.includes(id))) return false
+    if (q.assigneeIds.length && (t.assigneeId === null || !q.assigneeIds.includes(t.assigneeId)))
+      return false
     if (search) {
       const hay = `${t.title} ${t.notes ?? ''}`.toLowerCase()
       if (!hay.includes(search)) return false
@@ -146,6 +151,7 @@ export function computeStats(state: LocalState, projectId: number | null): Stats
     total: scope.length,
     todo: scope.filter((t) => t.status === 'TODO').length,
     inProgress: scope.filter((t) => t.status === 'IN_PROGRESS').length,
+    blocked: scope.filter((t) => t.status === 'BLOCKED').length,
     done: scope.filter((t) => t.status === 'DONE').length,
     overdue: scope.filter((t) => {
       const d = due(t)
@@ -209,6 +215,55 @@ export function deleteProject(state: LocalState, id: number): LocalState {
 }
 
 // ---------------------------------------------------------------------------
+// Écriture — personnes
+// ---------------------------------------------------------------------------
+
+export function createPerson(
+  state: LocalState,
+  input: { name: string; color?: string }
+): { state: LocalState; person: Person } {
+  const [id, s1] = takeId(state)
+  const person: Person = {
+    id,
+    name: input.name.trim(),
+    color: input.color ?? '#570df8',
+    archived: false,
+    position: s1.people.length
+  }
+  const s2 = { ...s1, people: [...s1.people, person] }
+  return {
+    state: queue(s2, {
+      kind: 'person.create',
+      entityId: id,
+      payload: { name: person.name, color: person.color }
+    }),
+    person
+  }
+}
+
+export function updatePerson(
+  state: LocalState,
+  id: number,
+  patch: Record<string, unknown>
+): LocalState {
+  const s1 = {
+    ...state,
+    people: state.people.map((p) => (p.id === id ? { ...p, ...patch } : p))
+  }
+  return queue(s1, { kind: 'person.update', entityId: id, payload: patch })
+}
+
+/** La personne disparaît, ses tâches restent (elles deviennent non assignées). */
+export function deletePerson(state: LocalState, id: number): LocalState {
+  const s1 = {
+    ...state,
+    people: state.people.filter((p) => p.id !== id),
+    tasks: state.tasks.map((t) => (t.assigneeId === id ? { ...t, assigneeId: null } : t))
+  }
+  return queue(s1, { kind: 'person.delete', entityId: id, payload: {} })
+}
+
+// ---------------------------------------------------------------------------
 // Écriture — étiquettes
 // ---------------------------------------------------------------------------
 
@@ -252,6 +307,7 @@ export function createTask(
     notes?: string | null
     projectId?: number | null
     parentId?: number | null
+    assigneeId?: number | null
     priority?: Priority
     status?: TaskStatus
     dueAt?: string | null
@@ -266,6 +322,7 @@ export function createTask(
     id,
     projectId: input.projectId ?? null,
     parentId: input.parentId ?? null,
+    assigneeId: input.assigneeId ?? null,
     title: input.title.trim(),
     notes: input.notes?.trim() ? input.notes : null,
     status,
@@ -299,6 +356,8 @@ export function updateTask(
     if (typeof patch.priority === 'string') next.priority = patch.priority as Priority
     if (patch.clearProject) next.projectId = null
     else if (typeof patch.projectId === 'number') next.projectId = patch.projectId
+    if (patch.clearAssignee) next.assigneeId = null
+    else if (typeof patch.assigneeId === 'number') next.assigneeId = patch.assigneeId
     if (patch.clearDueAt) next.dueAt = null
     else if (typeof patch.dueAt === 'string') next.dueAt = patch.dueAt
     if (typeof patch.status === 'string') {

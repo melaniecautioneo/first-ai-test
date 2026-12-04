@@ -1,10 +1,11 @@
 /** Petits composants d'affichage réutilisables (badges, états vides…). */
 import { useTranslation } from 'react-i18next'
-import { type Priority, type Tag, type TaskStatus } from '../lib/api'
+import { STATUS_ORDER, type Person, type Priority, type Tag, type TaskStatus } from '../lib/api'
 import { daysUntil, humanDate } from '../lib/dates'
 
 export const PRIORITIES: Priority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
-export const STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'DONE']
+/** Les colonnes du kanban, dans l'ordre du flux de travail. */
+export const STATUSES: TaskStatus[] = [...STATUS_ORDER]
 
 export const PRIORITY_CLASS: Record<Priority, string> = {
   LOW: 'badge-ghost',
@@ -15,8 +16,23 @@ export const PRIORITY_CLASS: Record<Priority, string> = {
 
 export const STATUS_CLASS: Record<TaskStatus, string> = {
   TODO: 'badge-ghost',
+  SPEC: 'badge-neutral',
+  READY: 'badge-info',
   IN_PROGRESS: 'badge-primary',
+  BLOCKED: 'badge-warning',
+  REVIEW: 'badge-secondary',
   DONE: 'badge-success'
+}
+
+/** Couleur de l'accent d'une colonne de kanban / d'une pastille de statut. */
+export const STATUS_ACCENT: Record<TaskStatus, string> = {
+  TODO: 'bg-base-content/30',
+  SPEC: 'bg-neutral',
+  READY: 'bg-info',
+  IN_PROGRESS: 'bg-primary',
+  BLOCKED: 'bg-warning',
+  REVIEW: 'bg-secondary',
+  DONE: 'bg-success'
 }
 
 export function PriorityBadge({ priority }: { priority: Priority }) {
@@ -95,6 +111,26 @@ export function PriorityDot({ priority }: { priority: Priority }) {
           {t(`priority.${priority}`)}
         </span>
       )}
+    </span>
+  )
+}
+
+/** Initiales d'une personne, dans sa couleur. Compact et reconnaissable. */
+export function PersonAvatar({ person, size = 'sm' }: { person: Person; size?: 'sm' | 'xs' }) {
+  const initials = person.name
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('')
+  const dim = size === 'xs' ? 'h-5 w-5 text-[10px]' : 'h-6 w-6 text-[11px]'
+  return (
+    <span
+      title={person.name}
+      className={`inline-flex ${dim} shrink-0 items-center justify-center rounded-full font-semibold text-white`}
+      style={{ backgroundColor: person.color }}
+    >
+      {initials}
     </span>
   )
 }

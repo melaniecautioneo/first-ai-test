@@ -20,7 +20,8 @@
     "overdue": "Overdue",
     "dueToday": "Due today",
     "completedThisWeek": "Done this week",
-    "progress": "Progress"
+    "progress": "Progress",
+    "blocked": "Waiting"
   },
   "task": {
     "newPlaceholder": "Add a task… (press Enter)",
@@ -53,9 +54,13 @@
     "preview": "Preview"
   },
   "status": {
-    "TODO": "To do",
+    "TODO": "To plan",
+    "SPEC": "Spec to write",
+    "READY": "Ready to build",
     "IN_PROGRESS": "In progress",
-    "DONE": "Done"
+    "BLOCKED": "Waiting",
+    "REVIEW": "Review",
+    "DONE": "Shipped"
   },
   "priority": {
     "LOW": "Low",
@@ -159,6 +164,28 @@
     "resetConfirm": "Erase all data in this browser and reload the demo?",
     "export": "Export (JSON)",
     "import": "Import (JSON)",
-    "importError": "Invalid file."
+    "importError": "Invalid file.",
+    "imported": "{{count}} task(s) imported.",
+    "importConfirm": "Replace this browser's data with the file's content? Export first if you want to keep it."
+  },
+  "people": {
+    "title": "Team",
+    "assignee": "Assigned to",
+    "unassigned": "Unassigned",
+    "new": "New member",
+    "name": "Name",
+    "manage": "Manage team",
+    "deleteConfirm": "Remove “{{name}}” from the team? Their tasks become unassigned.",
+    "filter": "Person"
+  },
+  "kanban": {
+    "title": "Board",
+    "list": "List",
+    "board": "Board",
+    "empty": "No task",
+    "move": "Move to",
+    "count_one": "{{count}} task",
+    "count_other": "{{count}} tasks",
+    "hint": "Drag a card between columns to change its stage."
   }
 }

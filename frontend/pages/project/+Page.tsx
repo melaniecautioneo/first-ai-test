@@ -2,8 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePageContext } from 'vike-react/usePageContext'
 import { Stats } from '../../components/Stats'
-import { TaskList } from '../../components/TaskList'
-import { Toolbar } from '../../components/Toolbar'
+import { Workspace } from '../../components/Workspace'
 import { href, projectIdFromUrl } from '../../lib/links'
 import { useTodos } from '../../lib/store'
 
@@ -96,8 +95,7 @@ export default function Page() {
       </div>
 
       <Stats />
-      <Toolbar projectId={project.id} />
-      <TaskList />
+      <Workspace projectId={project.id} />
     </>
   )
 }

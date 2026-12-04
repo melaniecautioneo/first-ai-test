@@ -66,7 +66,14 @@ npm run dev
   - `!low` `!medium` `!high` `!urgent` (ou `!1`…`!4`, et les mots français)
   - `@today` `@demain` `@+3d` `@2026-03-04` `@04/03`
   - `#étiquette` (créée automatiquement si elle n'existe pas)
-- **Filtres** : recherche plein texte, statut, priorité, étiquettes, en retard.
+- **Vue kanban** : une colonne par étape, glisser-déposer pour faire avancer
+  une tâche (un menu « déplacer vers » fait la même chose au clavier).
+- **Sept étapes de suivi** : à planifier → spec à écrire → prêt à développer →
+  en cours → en attente → recette → mis en ligne.
+- **Assignation** : chaque tâche peut être confiée à un membre de l'équipe,
+  repéré par ses initiales en couleur. L'équipe se gère dans les réglages.
+- **Filtres** : recherche plein texte, personne, statut, priorité, étiquettes,
+  en retard.
 - **Tris** : manuel, échéance, priorité, date de création, titre.
 - **Statistiques** : à faire, en cours, pour aujourd'hui, en retard, terminées
   cette semaine, barre d'avancement.
@@ -75,7 +82,8 @@ npm run dev
 - **Responsive** : barre latérale fixe sur grand écran, tiroir sur mobile.
 - **Hors ligne complet** : tout est enregistré dans le navigateur ; les
   modifications partent vers le serveur dès qu'il répond (voir le chapitre 8).
-- **Export JSON** de vos données depuis les réglages.
+- **Export et import JSON** depuis les réglages (sauvegarde, reprise d'un
+  document existant — voir `scripts/import_todo_tech.py`).
 
 ---
 
@@ -84,6 +92,7 @@ npm run dev
 ```
 backend/
   migrations/0001_init.sql   Le schéma SQL (tables, index)
+  migrations/0002_*.sql      Les personnes + l'assignation des tâches
   src/model.rs               Les structures Rust (= tables = types GraphQL)
   src/db.rs                  Connexion SQLite, migrations, données de démo
   src/graphql.rs             Query (lecture) et Mutation (écriture)
@@ -95,7 +104,9 @@ frontend/
   pages/project/+Page.tsx    Page d'un projet (/project?id=2)
   pages/settings/+Page.tsx   Réglages (langue, thème, étiquettes)
   layouts/LayoutDefault.tsx  Mise en page commune (barre latérale + en-tête)
-  components/Toolbar.tsx     Recherche + tri + filtres repliables + bouton ＋
+  components/Workspace.tsx   Chef d'orchestre : barre d'outils + liste/kanban
+  components/Toolbar.tsx     Recherche + tri + filtres + bascule liste/kanban
+  components/KanbanBoard.tsx Le tableau par étapes (glisser-déposer natif)
   components/TaskDialog.tsx  LA popin de tâche : création ET modification
   components/TaskItem.tsx    Une ligne de la liste (titre, échéance, méta)
   components/                Les autres briques d'interface

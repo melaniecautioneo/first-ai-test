@@ -1,23 +1,16 @@
-/** Liste des tâches + ouverture de la fenêtre d'édition. */
-import { useState } from 'react'
+/** Liste des tâches. L'édition est pilotée par `Workspace`. */
 import { useTranslation } from 'react-i18next'
 import type { Task } from '../lib/api'
 import { countActiveFilters, useTodos } from '../lib/store'
 import { TaskItem } from './TaskItem'
-import { TaskDialog } from './TaskDialog'
-import { EmptyState, ErrorBanner, Spinner } from './ui'
+import { EmptyState, ErrorBanner } from './ui'
 
-export function TaskList() {
+export function TaskList({ onEdit }: { onEdit: (t: Task) => void }) {
   const { t } = useTranslation()
-  const { tasks, loading, error, reload, filters } = useTodos()
-  const [editingId, setEditingId] = useState<number | null>(null)
-
-  const editing: Task | null = tasks.find((x) => x.id === editingId) ?? null
+  const { tasks, error, reload, filters } = useTodos()
 
   // Les données viennent du stockage local : une erreur de synchronisation
   // ne doit JAMAIS empêcher d'afficher ni de modifier ses tâches.
-  if (loading) return <Spinner />
-
   return (
     <>
       {error && <ErrorBanner message={error} onRetry={() => void reload()} />}
@@ -29,18 +22,10 @@ export function TaskList() {
           <p className="px-1 text-sm opacity-60">{t('task.count', { count: tasks.length })}</p>
           <ul className="space-y-2">
             {tasks.map((task) => (
-              <TaskItem key={task.id} task={task} onEdit={(x) => setEditingId(x.id)} />
+              <TaskItem key={task.id} task={task} onEdit={onEdit} />
             ))}
           </ul>
         </>
-      )}
-
-      {editing && (
-        <TaskDialog
-          task={editing}
-          projectId={editing.projectId}
-          onClose={() => setEditingId(null)}
-        />
       )}
     </>
   )

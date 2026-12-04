@@ -1,18 +1,18 @@
 /**
- * Barre d'outils compacte au-dessus de la liste :
+ * Barre d'outils compacte au-dessus de la liste / du kanban :
  *
- *   [🔍 recherche] [tri] [Filtres (2)]              [+ Nouvelle tâche]
+ *   [🔍 recherche] [tri] [Filtres (2)]   [Liste|Kanban]  [+ Nouvelle tâche]
  *
- * Les filtres détaillés (statut, priorité, étiquettes) sont repliés par
- * défaut : la liste des tâches reste visible immédiatement. Le bouton « + »
- * ouvre la popin de création.
+ * Les filtres détaillés (personne, statut, priorité, étiquettes) sont repliés
+ * par défaut : les tâches restent visibles immédiatement.
+ *
+ * Ce composant ne garde aucun état métier : la vue et la popin de création
+ * sont pilotées par `Workspace`, qui les partage avec la liste et le kanban.
  */
-import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Priority, TaskSort, TaskStatus } from '../lib/api'
 import { countActiveFilters, useTodos } from '../lib/store'
-import { TaskDialog } from './TaskDialog'
-import { PRIORITIES, PRIORITY_CLASS, STATUSES, STATUS_CLASS } from './ui'
+import { PersonAvatar, PRIORITIES, PRIORITY_CLASS, STATUSES, STATUS_CLASS } from './ui'
 
 const SORTS: TaskSort[] = [
   'MANUAL',
@@ -27,27 +27,24 @@ function toggle<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
 }
 
-export function Toolbar({ projectId }: { projectId: number | null }) {
-  const { t } = useTranslation()
-  const { filters, setFilters, resetFilters, tags } = useTodos()
-  const [showFilters, setShowFilters] = useState(false)
-  const [creating, setCreating] = useState(false)
-  const active = countActiveFilters(filters)
+export type View = 'list' | 'board'
 
-  // Échap ferme la popin ; « n » l'ouvre (hors champ de saisie).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null
-      const typing = target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)
-      if (e.key === 'Escape') setCreating(false)
-      else if (e.key === 'n' && !typing && !e.metaKey && !e.ctrlKey) {
-        e.preventDefault()
-        setCreating(true)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+export function Toolbar({
+  view,
+  onViewChange,
+  onCreate,
+  showFilters,
+  onToggleFilters
+}: {
+  view: View
+  onViewChange: (v: View) => void
+  onCreate: () => void
+  showFilters: boolean
+  onToggleFilters: () => void
+}) {
+  const { t } = useTranslation()
+  const { filters, setFilters, resetFilters, tags, people } = useTodos()
+  const active = countActiveFilters(filters)
 
   return (
     <>
@@ -67,33 +64,55 @@ export function Toolbar({ projectId }: { projectId: number | null }) {
           />
         </label>
 
-        <select
-          className="select select-sm flex-1 sm:w-auto sm:flex-none"
-          value={filters.sort}
-          onChange={(e) => setFilters({ sort: e.target.value as TaskSort })}
-          aria-label={t('sort.label')}
-        >
-          {SORTS.map((s) => (
-            <option key={s} value={s}>
-              {t(`sort.${s}`)}
-            </option>
-          ))}
-        </select>
+        {/* Le tri n'a pas de sens sur le kanban : les colonnes font l'ordre. */}
+        {view === 'list' && (
+          <select
+            className="select select-sm flex-1 sm:w-auto sm:flex-none"
+            value={filters.sort}
+            onChange={(e) => setFilters({ sort: e.target.value as TaskSort })}
+            aria-label={t('sort.label')}
+          >
+            {SORTS.map((s) => (
+              <option key={s} value={s}>
+                {t(`sort.${s}`)}
+              </option>
+            ))}
+          </select>
+        )}
 
         <button
           type="button"
           className={`btn btn-sm shrink-0 gap-1 ${showFilters || active ? 'btn-active' : ''}`}
           aria-expanded={showFilters}
-          onClick={() => setShowFilters((s) => !s)}
+          onClick={onToggleFilters}
         >
           ⚙️ <span className="hidden sm:inline">{t('filter.title')}</span>
           {active > 0 && <span className="badge badge-xs badge-primary">{active}</span>}
         </button>
 
+        <div className="join shrink-0 sm:ml-auto">
+          <button
+            type="button"
+            className={`btn join-item btn-sm ${view === 'list' ? 'btn-active' : ''}`}
+            aria-pressed={view === 'list'}
+            onClick={() => onViewChange('list')}
+          >
+            ☰ <span className="hidden sm:inline">{t('kanban.list')}</span>
+          </button>
+          <button
+            type="button"
+            className={`btn join-item btn-sm ${view === 'board' ? 'btn-active' : ''}`}
+            aria-pressed={view === 'board'}
+            onClick={() => onViewChange('board')}
+          >
+            ▦ <span className="hidden sm:inline">{t('kanban.board')}</span>
+          </button>
+        </div>
+
         <button
           type="button"
-          className="btn btn-primary btn-sm shrink-0 gap-1 sm:ml-auto"
-          onClick={() => setCreating(true)}
+          className="btn btn-primary btn-sm shrink-0 gap-1"
+          onClick={onCreate}
           title={t('task.new')}
         >
           ➕ <span className="hidden sm:inline">{t('task.new')}</span>
@@ -102,20 +121,44 @@ export function Toolbar({ projectId }: { projectId: number | null }) {
 
       {showFilters && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-box bg-base-100 p-3 text-xs shadow-sm">
-          <div className="flex items-center gap-1">
-            <span className="opacity-60">{t('filter.status')} :</span>
-            {STATUSES.map((s: TaskStatus) => (
-              <button
-                key={s}
-                className={`badge badge-sm cursor-pointer ${
-                  filters.statuses.includes(s) ? STATUS_CLASS[s] : 'badge-outline'
-                }`}
-                onClick={() => setFilters({ statuses: toggle(filters.statuses, s) })}
-              >
-                {t(`status.${s}`)}
-              </button>
-            ))}
-          </div>
+          {people.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="opacity-60">{t('people.filter')} :</span>
+              {people.map((p) => {
+                const on = filters.assigneeIds.includes(p.id)
+                return (
+                  <button
+                    key={p.id}
+                    title={p.name}
+                    className={`rounded-full p-0.5 transition ${
+                      on ? 'ring-2 ring-primary' : 'opacity-50 hover:opacity-100'
+                    }`}
+                    onClick={() => setFilters({ assigneeIds: toggle(filters.assigneeIds, p.id) })}
+                  >
+                    <PersonAvatar person={p} size="xs" />
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {/* Filtrer par statut masquerait des colonnes du kanban. */}
+          {view === 'list' && (
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="opacity-60">{t('filter.status')} :</span>
+              {STATUSES.map((s: TaskStatus) => (
+                <button
+                  key={s}
+                  className={`badge badge-sm cursor-pointer ${
+                    filters.statuses.includes(s) ? STATUS_CLASS[s] : 'badge-outline'
+                  }`}
+                  onClick={() => setFilters({ statuses: toggle(filters.statuses, s) })}
+                >
+                  {t(`status.${s}`)}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="flex items-center gap-1">
             <span className="opacity-60">{t('filter.priority')} :</span>
@@ -168,8 +211,6 @@ export function Toolbar({ projectId }: { projectId: number | null }) {
           )}
         </div>
       )}
-
-      {creating && <TaskDialog projectId={projectId} onClose={() => setCreating(false)} />}
     </>
   )
 }
